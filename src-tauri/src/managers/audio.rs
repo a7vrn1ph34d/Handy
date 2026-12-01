@@ -318,9 +318,9 @@ fn get_mute() -> Option<bool> {
 /// the system was NOT already muted beforehand. If the prior state was muted,
 /// we leave it muted (the user's own state). If it's unknown (`None`), we
 /// default to unmuting so audio is never left stranded muted by us.
-fn restore_mute(prev_muted: Option<bool>) {
+fn restore_mute(prev_muted: Option<bool>, set: &impl Fn(bool)) {
     if prev_muted != Some(true) {
-        set_mute(false);
+        set(false);
     }
 }
 
@@ -349,6 +349,81 @@ pub enum MicrophoneMode {
 struct MuteState {
     did_mute: bool,
     prev_muted: Option<bool>,
+}
+
+enum MuteRequest {
+    /// Mute, remembering the prior state (no-op if our mute is active).
+    Apply,
+    /// Undo our mute, if active, back to the remembered state.
+    Restore,
+}
+
+/// Runs "mute while recording" on its own thread. Recording start, stop and
+/// cancel only queue a request and never wait for it: muting is a side
+/// effect, and the system audio calls behind it can stall (an `osascript`
+/// call was seen to hang 60 s, holding up stop and Esc the whole time).
+/// Requests are handled in order, so a Restore queued behind a slow Apply
+/// still unmutes once that Apply is done.
+#[derive(Clone)]
+struct MuteWorker {
+    requests: mpsc::Sender<MuteRequest>,
+}
+
+impl MuteWorker {
+    fn spawn() -> Self {
+        Self::spawn_with(get_mute, set_mute)
+    }
+
+    fn spawn_with(
+        get: impl Fn() -> Option<bool> + Send + 'static,
+        set: impl Fn(bool) + Send + 'static,
+    ) -> Self {
+        let (requests, inbox) = mpsc::channel::<MuteRequest>();
+        std::thread::Builder::new()
+            .name("mute-worker".into())
+            .spawn(move || {
+                let mut state = MuteState::default();
+                // Blocks until a request arrives; ends when every sender is gone.
+                for request in inbox {
+                    let started = Instant::now();
+                    match request {
+                        // Already muted this session: don't re-snapshot, or a
+                        // duplicate/late apply would record our own forced
+                        // mute as the prior state and strand audio muted.
+                        MuteRequest::Apply if !state.did_mute => {
+                            state.prev_muted = get();
+                            set(true);
+                            state.did_mute = true;
+                            debug!(
+                                "Mute applied in {:?} (prev_muted={:?})",
+                                started.elapsed(),
+                                state.prev_muted
+                            );
+                        }
+                        MuteRequest::Restore if state.did_mute => {
+                            restore_mute(state.prev_muted, &set);
+                            state.did_mute = false;
+                            debug!(
+                                "Mute removed in {:?} (restored prev_muted={:?})",
+                                started.elapsed(),
+                                state.prev_muted
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+            })
+            .expect("spawn mute worker");
+        Self { requests }
+    }
+
+    fn apply(&self) {
+        let _ = self.requests.send(MuteRequest::Apply);
+    }
+
+    fn restore(&self) {
+        let _ = self.requests.send(MuteRequest::Restore);
+    }
 }
 
 /// The persisted microphone preference currently in effect. Clamshell and
@@ -583,7 +658,7 @@ pub struct AudioRecordingManager {
     on_audio: AudioFrameCallback,
     is_open: Arc<Mutex<bool>>,
     is_recording: Arc<Mutex<bool>>,
-    mute_state: Arc<Mutex<MuteState>>,
+    mute: MuteWorker,
     close_generation: Arc<AtomicU64>,
     cancel_generation: Arc<AtomicU64>,
     /// Lock-free mirror of "is the state in {Recording, Stopping}",
@@ -640,7 +715,7 @@ impl AudioRecordingManager {
             on_audio,
             is_open: Arc::new(Mutex::new(false)),
             is_recording: Arc::new(Mutex::new(false)),
-            mute_state: Arc::new(Mutex::new(MuteState::default())),
+            mute: MuteWorker::spawn(),
             close_generation: Arc::new(AtomicU64::new(0)),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             recording_active: Arc::new(AtomicBool::new(false)),
@@ -858,35 +933,17 @@ impl AudioRecordingManager {
             return;
         }
 
-        // Lock order: is_open before mute_state (matches stop_microphone_stream).
-        let is_open = self.is_open.lock().unwrap();
-        let mut mute_guard = self.mute_state.lock().unwrap();
-        // Already muted this session — don't re-snapshot, or a duplicate/late
-        // apply would overwrite prev_muted with our own forced-muted state and
-        // strand audio muted on stop.
-        if mute_guard.did_mute {
-            return;
-        }
-        if *is_open {
-            mute_guard.prev_muted = get_mute();
-            set_mute(true);
-            mute_guard.did_mute = true;
-            debug!("Mute applied (prev_muted={:?})", mute_guard.prev_muted);
+        // Queued while the stream is open; if it closes before the worker
+        // gets to it, the close's Restore is queued behind and undoes it.
+        if *self.is_open.lock().unwrap() {
+            self.mute.apply();
         }
     }
 
     /// Removes mute if it was applied, restoring the system's prior mute state
     /// (a system already muted before recording stays muted).
     pub fn remove_mute(&self) {
-        let mut mute_guard = self.mute_state.lock().unwrap();
-        if mute_guard.did_mute {
-            restore_mute(mute_guard.prev_muted);
-            mute_guard.did_mute = false;
-            debug!(
-                "Mute removed (restored prev_muted={:?})",
-                mute_guard.prev_muted
-            );
-        }
+        self.mute.restore();
     }
 
     pub fn start_microphone_stream(&self) -> Result<(), anyhow::Error> {
@@ -915,13 +972,7 @@ impl AudioRecordingManager {
 
             // Torn down inline rather than via stop_microphone_stream(), which
             // takes the `is_open` lock we are already holding.
-            {
-                let mut mute_guard = self.mute_state.lock().unwrap();
-                if mute_guard.did_mute {
-                    restore_mute(mute_guard.prev_muted);
-                    mute_guard.did_mute = false;
-                }
-            }
+            self.mute.restore();
             let failed = self.recorder.lock().unwrap().take();
             if let Some(microphone) = failed {
                 self.close_microphone(microphone);
@@ -938,13 +989,7 @@ impl AudioRecordingManager {
         // The previous stream restored audio on close, so did_mute should already
         // be false here; if it somehow isn't, restore rather than just clearing the
         // flag, which would strand system audio muted.
-        {
-            let mut mute_guard = self.mute_state.lock().unwrap();
-            if mute_guard.did_mute {
-                restore_mute(mute_guard.prev_muted);
-                mute_guard.did_mute = false;
-            }
-        }
+        self.mute.restore();
 
         // Get the selected device from settings, considering clamshell mode.
         // No pre-flight enumeration here: when nothing is configured the
@@ -1016,13 +1061,7 @@ impl AudioRecordingManager {
             return;
         }
 
-        {
-            let mut mute_guard = self.mute_state.lock().unwrap();
-            if mute_guard.did_mute {
-                restore_mute(mute_guard.prev_muted);
-            }
-            mute_guard.did_mute = false;
-        }
+        self.mute.restore();
 
         let microphone = self.recorder.lock().unwrap().take();
         if let Some(microphone) = microphone {
@@ -1456,6 +1495,48 @@ mod tests {
     /// Reads the real system state and writes back the same value, so the
     /// output is never left changed. Skips when there is no output device
     /// with a mute control (e.g. CI machines).
+    /// A stalled system mute call must not hold up recording: requests return
+    /// at once, and a Restore queued behind a slow Apply still unmutes after it.
+    #[test]
+    fn mute_requests_never_wait_for_a_stalled_system_call() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let log = calls.clone();
+        let worker = MuteWorker::spawn_with(
+            || Some(false),
+            move |mute| {
+                if mute {
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                log.lock().unwrap().push(mute);
+            },
+        );
+
+        let started = Instant::now();
+        worker.apply();
+        worker.restore();
+        worker.apply();
+        worker.restore();
+        assert!(started.elapsed() < Duration::from_millis(50));
+
+        std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(*calls.lock().unwrap(), vec![true, false, true, false]);
+    }
+
+    /// A system that was muted before recording stays muted afterwards, and a
+    /// repeated Apply does not record our own mute as the prior state.
+    #[test]
+    fn mute_worker_keeps_a_prior_mute() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let log = calls.clone();
+        let worker = MuteWorker::spawn_with(|| Some(true), move |m| log.lock().unwrap().push(m));
+        worker.apply();
+        worker.apply();
+        worker.restore();
+        worker.restore();
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(*calls.lock().unwrap(), vec![true]);
+    }
+
     /// Flips the real system mute for a moment and checks that macOS (via
     /// AppleScript, which the old code used) sees the same state, then puts
     /// it back. Run by hand: `cargo test --lib coreaudio_mute_matches -- --ignored`.
