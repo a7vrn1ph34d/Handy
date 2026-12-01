@@ -1531,9 +1531,16 @@ fn self_update_possible() -> bool {
 pub fn update_checks_forced_disabled() -> bool {
     use std::sync::OnceLock;
     static IS_UPDATER_DISABLED: OnceLock<bool> = OnceLock::new();
-    *IS_UPDATER_DISABLED
-        .get_or_init(|| utils::env_flag_enabled("HANDY_DISABLE_UPDATER") || !self_update_possible())
+    *IS_UPDATER_DISABLED.get_or_init(|| {
+        FORK_BUILD || utils::env_flag_enabled("HANDY_DISABLE_UPDATER") || !self_update_possible()
+    })
 }
+
+/// This is the online-STT fork, not an official build. The updater endpoint
+/// and signing key in tauri.conf.json are upstream's, so a check would offer
+/// the official release and replace this build (dropping online
+/// transcription). Keep checks off until the fork ships its own update feed.
+const FORK_BUILD: bool = true;
 
 /// Effective updater state: the user's stored preference, overridden to `false`
 /// while `HANDY_DISABLE_UPDATER` is set. Callers deciding whether to actually
