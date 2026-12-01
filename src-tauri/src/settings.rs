@@ -145,6 +145,58 @@ pub enum OverlayStyle {
     Live,
 }
 
+/// Where a finished recording is turned into text.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptionSource {
+    /// The selected local model (transcribe-cpp). The upstream behaviour.
+    #[default]
+    Local,
+    /// An OpenAI-compatible `/audio/transcriptions` endpoint, see
+    /// [`OnlineSttSettings`].
+    Online,
+}
+
+/// Post-processing providers whose API also serves
+/// `/audio/transcriptions`. The online backend reuses their base URL and API
+/// key from `post_process_providers` / `post_process_api_keys`, so a key is
+/// entered once for both features.
+pub const ONLINE_STT_PROVIDER_IDS: &[&str] = &["groq", "openai", "custom"];
+
+/// Settings for [`TranscriptionSource::Online`]. The API key and base URL are
+/// not stored here; they come from the post-processing provider with the same
+/// id.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+#[serde(default)]
+pub struct OnlineSttSettings {
+    /// One of [`ONLINE_STT_PROVIDER_IDS`].
+    pub provider_id: String,
+    /// Model name the endpoint expects, e.g. `whisper-large-v3-turbo`.
+    pub model: String,
+    /// Whole-request timeout. Upload included, so keep it generous.
+    pub timeout_secs: u64,
+}
+
+impl Default for OnlineSttSettings {
+    fn default() -> Self {
+        Self {
+            provider_id: "groq".to_string(),
+            model: default_online_stt_model("groq"),
+            timeout_secs: 60,
+        }
+    }
+}
+
+/// The model a provider's transcription endpoint is most likely to accept.
+pub fn default_online_stt_model(provider_id: &str) -> String {
+    match provider_id {
+        "groq" => "whisper-large-v3-turbo",
+        "openai" => "gpt-4o-mini-transcribe",
+        _ => "whisper-1",
+    }
+    .to_string()
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelUnloadTimeout {
@@ -507,6 +559,11 @@ pub struct AppSettings {
     pub theme: Theme,
     #[serde(default)]
     pub experimental_enabled: bool,
+    /// Local model or an online API; local unless the user switches.
+    #[serde(default)]
+    pub transcription_source: TranscriptionSource,
+    #[serde(default)]
+    pub online_stt: OnlineSttSettings,
     #[serde(default)]
     pub lazy_stream_close: bool,
     /// Experimental, macOS only: move a Bluetooth headset (AirPods) to this
@@ -1055,6 +1112,8 @@ pub fn get_default_settings() -> AppSettings {
         app_language: default_app_language(),
         theme: default_theme(),
         experimental_enabled: false,
+        transcription_source: TranscriptionSource::default(),
+        online_stt: OnlineSttSettings::default(),
         lazy_stream_close: false,
         airpods_mode: false,
         keyboard_implementation: KeyboardImplementation::default(),

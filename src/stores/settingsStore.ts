@@ -10,6 +10,8 @@ import type {
   ShortcutActivation,
   VadBackend,
   LanguageDetectionMode,
+  OnlineSttSettings,
+  TranscriptionSource,
 } from "@/bindings";
 import { commands } from "@/bindings";
 import { notify } from "@/stores/noticeStore";
@@ -175,6 +177,18 @@ const settingUpdaters: {
   theme: (value) => commands.changeThemeSetting(value as string),
   experimental_enabled: (value) =>
     commands.changeExperimentalEnabledSetting(value as boolean),
+  transcription_source: async (value) => {
+    const result = await commands.changeTranscriptionSourceSetting(
+      value as TranscriptionSource,
+    );
+    if (result.status === "error") throw new Error(result.error);
+  },
+  online_stt: async (value) => {
+    const result = await commands.changeOnlineSttSetting(
+      value as OnlineSttSettings,
+    );
+    if (result.status === "error") throw new Error(result.error);
+  },
   lazy_stream_close: (value) =>
     commands.changeLazyStreamCloseSetting(value as boolean),
   airpods_mode: async (value) => {

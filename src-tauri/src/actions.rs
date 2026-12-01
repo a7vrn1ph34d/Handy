@@ -525,8 +525,11 @@ impl ShortcutAction for TranscribeAction {
         // Load ASR model and VAD model in parallel
         let kickoff_started = Instant::now();
         // An empty selection has nothing to load; the check below says so.
-        let selected_model = get_settings(app).selected_model;
-        let load_started = !selected_model.is_empty() && tm.initiate_model_load(true);
+        // Online transcription needs no local model, so none is loaded.
+        let start_settings = get_settings(app);
+        let online = crate::online_stt::is_enabled(&start_settings);
+        let selected_model = start_settings.selected_model;
+        let load_started = !online && !selected_model.is_empty() && tm.initiate_model_load(true);
         let rm_clone = Arc::clone(&rm);
         std::thread::spawn(move || {
             if let Err(e) = rm_clone.preload_vad() {
@@ -537,7 +540,7 @@ impl ShortcutAction for TranscribeAction {
 
         // Don't open the mic if nothing can transcribe the recording. A load
         // started above reports its own failure; one already running doesn't.
-        if !tm.is_model_loaded() {
+        if !online && !tm.is_model_loaded() {
             if selected_model.is_empty() {
                 warn!("Not starting recording: no model is selected");
                 tm.raise_no_model_selected();
@@ -573,10 +576,13 @@ impl ShortcutAction for TranscribeAction {
         // Use the app-facing model capability as the single pre-recording source
         // for live streaming decisions. Unknown support is represented as false
         // until the model registry is updated by discovery or runtime load.
-        let model_supports_streaming = selected_model_info
-            .as_ref()
-            .map(|m| m.supports_streaming)
-            .unwrap_or(false);
+        // The online backend takes the whole recording at once, so it never
+        // streams: offline VAD, no live worker, compact overlay.
+        let model_supports_streaming = !online
+            && selected_model_info
+                .as_ref()
+                .map(|m| m.supports_streaming)
+                .unwrap_or(false);
         let vad_policy = if !settings.vad_enabled {
             VadPolicy::Disabled
         } else if model_supports_streaming {
@@ -787,7 +793,26 @@ impl ShortcutAction for TranscribeAction {
                     // otherwise a batch run of the samples. A cancel is surfaced
                     // as an error, so it never starts a batch run.
                     let transcription_time = Instant::now();
-                    let transcription_result = tm.transcribe_recording(samples);
+                    let settings_now = get_settings(&ah);
+                    let transcription_result = if crate::online_stt::is_enabled(&settings_now) {
+                        // A live worker only exists if the source changed
+                        // mid-recording; its result is not used.
+                        tm.cancel_stream();
+                        let Some(result) = complete_unless_cancelled(
+                            crate::online_stt::transcribe(&settings_now, &samples),
+                            || rm.was_cancelled_since(cancel_generation),
+                        )
+                        .await
+                        else {
+                            debug!("Transcription operation cancelled during online request");
+                            utils::hide_recording_overlay(&ah);
+                            set_tray_state(&ah, TrayIconState::Idle);
+                            return;
+                        };
+                        result.map_err(anyhow::Error::msg)
+                    } else {
+                        tm.transcribe_recording(samples)
+                    };
 
                     // Await WAV save and verify
                     let wav_saved = match wav_handle.await {

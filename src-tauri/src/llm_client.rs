@@ -258,7 +258,7 @@ fn is_loopback(url: &str) -> bool {
 /// connects directly for loopback providers. A short idle timeout and TCP
 /// keepalive keep the pool from handing out connections that died during sleep
 /// or a network change.
-fn shared_client(base_url: &str) -> Result<&'static reqwest::Client, String> {
+pub(crate) fn shared_client(base_url: &str) -> Result<&'static reqwest::Client, String> {
     static PROXIED: OnceLock<reqwest::Client> = OnceLock::new();
     static DIRECT: OnceLock<reqwest::Client> = OnceLock::new();
     let direct = is_loopback(base_url);

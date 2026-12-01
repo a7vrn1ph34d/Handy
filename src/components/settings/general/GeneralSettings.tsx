@@ -12,6 +12,7 @@ import { useSettings } from "../../../hooks/useSettings";
 import { VolumeSlider } from "../VolumeSlider";
 import { MuteWhileRecording } from "../MuteWhileRecording";
 import { ModelSettingsCard } from "./ModelSettingsCard";
+import { TranscriptionSourceSettings } from "./TranscriptionSourceSettings";
 import { PreferredLanguages } from "../PreferredLanguages";
 import { ChineseScriptSetting } from "../ChineseScript";
 import { isChinese } from "@/lib/utils/languageSuggestions";
@@ -38,7 +39,9 @@ export const GeneralSettings: React.FC = () => {
           <ChineseScriptSetting descriptionMode="tooltip" grouped={true} />
         )}
       </SettingsGroup>
-      <ModelSettingsCard />
+      <TranscriptionSourceSettings />
+      {/* Local-model options; they don't apply to online transcription. */}
+      {getSetting("transcription_source") !== "online" && <ModelSettingsCard />}
       <SettingsGroup title={t("settings.sound.title")}>
         <MicrophoneSelector descriptionMode="tooltip" grouped={true} />
         <ChannelSelector descriptionMode="tooltip" grouped={true} />

@@ -18,6 +18,7 @@ mod llm_client;
 mod managers;
 mod memory;
 mod notices;
+mod online_stt;
 mod overlay;
 mod paste_tx;
 pub mod portable;
@@ -336,10 +337,27 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             "quit" => {
                 app.exit(0);
             }
+            "transcription_source:online" => {
+                if let Err(e) = shortcut::change_transcription_source_setting(
+                    app.clone(),
+                    settings::TranscriptionSource::Online,
+                ) {
+                    log::error!("Failed to switch to online transcription via tray: {}", e);
+                }
+            }
             id if id.starts_with("model_select:") => {
                 let model_id = id.strip_prefix("model_select:").unwrap().to_string();
-                let current_model = settings::get_settings(app).selected_model;
-                if model_id == current_model {
+                let current = settings::get_settings(app);
+                // Picking a local model while online means "go back to local".
+                if current.transcription_source != settings::TranscriptionSource::Local {
+                    if let Err(e) = shortcut::change_transcription_source_setting(
+                        app.clone(),
+                        settings::TranscriptionSource::Local,
+                    ) {
+                        log::error!("Failed to switch to local transcription via tray: {}", e);
+                    }
+                }
+                if model_id == current.selected_model {
                     return;
                 }
                 let app_clone = app.clone();
@@ -720,6 +738,8 @@ pub fn run(cli_args: CliArgs) {
             shortcut::change_auto_submit_key_setting,
             shortcut::change_post_process_enabled_setting,
             shortcut::change_experimental_enabled_setting,
+            shortcut::change_transcription_source_setting,
+            shortcut::change_online_stt_setting,
             shortcut::change_post_process_base_url_setting,
             shortcut::change_post_process_api_format_setting,
             shortcut::change_post_process_api_key_setting,

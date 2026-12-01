@@ -1140,6 +1140,51 @@ pub fn change_experimental_enabled_setting(app: AppHandle, enabled: bool) -> Res
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_transcription_source_setting(
+    app: AppHandle,
+    source: settings::TranscriptionSource,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.transcription_source = source;
+    settings::write_settings(&app, settings);
+    // Online transcription never uses the local model, so free its memory now
+    // instead of waiting for the unload timeout (which may be "never"). The
+    // next local dictation loads it again.
+    if source == settings::TranscriptionSource::Online {
+        app.state::<std::sync::Arc<crate::managers::transcription::TranscriptionManager>>()
+            .request_unload();
+    }
+    // The tray can change it too; keep the tray and settings window in sync.
+    tray::update_tray_menu(&app);
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({ "setting": "transcription_source", "value": source }),
+    );
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_online_stt_setting(
+    app: AppHandle,
+    online_stt: settings::OnlineSttSettings,
+) -> Result<(), String> {
+    if !settings::ONLINE_STT_PROVIDER_IDS.contains(&online_stt.provider_id.as_str()) {
+        return Err(format!(
+            "Provider '{}' does not offer online transcription",
+            online_stt.provider_id
+        ));
+    }
+    let mut settings = settings::get_settings(&app);
+    settings.online_stt = online_stt;
+    settings::write_settings(&app, settings);
+    // The tray shows the provider and model.
+    tray::update_tray_menu(&app);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_post_process_base_url_setting(
     app: AppHandle,
     provider_id: String,

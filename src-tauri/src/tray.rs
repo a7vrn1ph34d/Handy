@@ -66,6 +66,9 @@ struct MenuInputs {
     notice: Option<NoticeCode>,
     model_loaded: bool,
     selected_model: String,
+    /// `Some(label)` when recordings go to the online backend, e.g.
+    /// `Groq · whisper-large-v3-turbo`; the model submenu then leads with it.
+    online: Option<String>,
     /// `(id, name)` of downloaded models, sorted by name.
     downloaded_models: Vec<(String, String)>,
     locale: String,
@@ -367,7 +370,18 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
     // The busy menu has no language submenu, so skip the detector lookup (a
     // disk probe) on the dictation path. Going idle rebuilds it fresh.
     let model_manager = app.state::<Arc<ModelManager>>();
-    let language = if icon_state.is_busy() {
+    let online = crate::online_stt::is_enabled(&settings).then(|| {
+        let provider = settings
+            .post_process_providers
+            .iter()
+            .find(|p| p.id == settings.online_stt.provider_id)
+            .map(|p| p.label.clone())
+            .unwrap_or_else(|| settings.online_stt.provider_id.clone());
+        format!("{provider} · {}", settings.online_stt.model)
+    });
+    // The language submenu lists the local model's languages, which don't
+    // apply to online transcription.
+    let language = if icon_state.is_busy() || online.is_some() {
         None
     } else {
         model_manager
@@ -390,6 +404,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             notice: notice.map(|notice| notice.code),
             model_loaded,
             selected_model: settings.selected_model,
+            online,
             downloaded_models,
             locale: settings.app_language,
             update_checks_enabled: settings.update_checks_enabled,
@@ -710,18 +725,37 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
             ],
         )?
     } else {
-        // Build model submenu — label is the active model name
-        let submenu_label = inputs
-            .downloaded_models
-            .iter()
-            .find(|(id, _)| *id == inputs.selected_model)
-            .map(|(_, name)| name.clone())
-            .unwrap_or_else(|| strings.model.clone());
+        // Build model submenu — label is the active model name, or the online
+        // backend when recordings go there.
+        let online_label = inputs
+            .online
+            .as_ref()
+            .map(|label| format!("{} · {label}", strings.online));
+        let submenu_label = online_label.clone().unwrap_or_else(|| {
+            inputs
+                .downloaded_models
+                .iter()
+                .find(|(id, _)| *id == inputs.selected_model)
+                .map(|(_, name)| name.clone())
+                .unwrap_or_else(|| strings.model.clone())
+        });
 
         let model_submenu =
             Submenu::with_id(app, "model_submenu", &submenu_label, !inputs.models_locked)?;
+        // Online first, then the local models; picking a local model switches
+        // back to local transcription.
+        let online_item = CheckMenuItem::with_id(
+            app,
+            "transcription_source:online",
+            online_label.as_deref().unwrap_or(&strings.online),
+            true,
+            inputs.online.is_some(),
+            None::<&str>,
+        )?;
+        model_submenu.append(&online_item)?;
+        model_submenu.append(&separator()?)?;
         for (id, name) in &inputs.downloaded_models {
-            let is_active = *id == inputs.selected_model;
+            let is_active = inputs.online.is_none() && *id == inputs.selected_model;
             let item_id = format!("model_select:{}", id);
             let item = CheckMenuItem::with_id(app, &item_id, name, true, is_active, None::<&str>)?;
             model_submenu.append(&item)?;
@@ -985,6 +1019,7 @@ mod tests {
             notice: None,
             model_loaded: true,
             selected_model: "small".to_string(),
+            online: None,
             downloaded_models: vec![("small".to_string(), "Small".to_string())],
             locale: "en".to_string(),
             update_checks_enabled: true,

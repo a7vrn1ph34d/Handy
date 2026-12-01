@@ -1685,6 +1685,18 @@ fn transcribe_cpp_run_plan(
     }
 }
 
+/// The final text of a transcript that came from outside the local engine
+/// (the online backend): the same cleanup a local result gets, so the Chinese
+/// script, custom words and filler-word settings behave the same in both
+/// modes. `language` is the language the request was pinned to, if any.
+pub fn finish_external_text(raw: String, settings: &AppSettings, language: Option<&str>) -> String {
+    let evidence = match language {
+        Some(language) => OutputLanguageEvidence::UserSelected(language.to_string()),
+        None => OutputLanguageEvidence::Unknown,
+    };
+    post_process_transcription_text(raw, settings, false, &evidence, &settings.spoken_languages)
+}
+
 fn post_process_transcription_text(
     raw: String,
     settings: &AppSettings,

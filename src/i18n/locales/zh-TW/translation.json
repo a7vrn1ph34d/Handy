@@ -10,7 +10,8 @@
     "secureInputWarning": "⚠ 快捷鍵被 Secure Input 阻擋",
     "language": "語言",
     "autoLanguage": "自動",
-    "otherLanguages": "其他語言"
+    "otherLanguages": "其他語言",
+    "online": "線上"
   },
   "sidebar": {
     "general": "一般",
@@ -326,6 +327,25 @@
   "settings": {
     "modelSettings": {
       "title": "{{model}} 設定"
+    },
+    "transcriptionSource": {
+      "title": "轉寫",
+      "source": "轉寫方式",
+      "sourceDescription": "使用本機上的本地模型，或把錄音傳送到線上語音轉文字介面。",
+      "local": "本地模型",
+      "online": "線上 API",
+      "provider": "服務商",
+      "providerDescription": "負責轉寫錄音的服務。API Key 與後處理共用。",
+      "customProvider": "自訂（OpenAI 相容）",
+      "baseUrl": "介面位址",
+      "baseUrlDescription": "OpenAI 相容的介面位址，會自動補上 /audio/transcriptions。與後處理的「自訂」服務商共用。",
+      "model": "模型",
+      "modelDescription": "服務商使用的語音轉文字模型名稱。",
+      "apiKey": "API Key",
+      "apiKeyDescription": "{{provider}} 的 API Key，與 {{provider}} 後處理共用同一個。",
+      "apiKeyPlaceholder": "輸入 API Key",
+      "apiKeyOptional": "可不填",
+      "privacyNote": "錄音會上傳到 {{provider}} 進行轉寫，自訂詞彙會一併傳送作為提示。"
     },
     "general": {
       "title": "一般",
