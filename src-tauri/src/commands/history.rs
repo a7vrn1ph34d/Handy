@@ -111,6 +111,28 @@ pub async fn update_history_limit(
     Ok(())
 }
 
+/// Fork: total size, in GB, of recordings kept under the size limit.
+#[tauri::command]
+#[specta::specta]
+pub async fn update_recording_size_limit(
+    app: AppHandle,
+    history_manager: State<'_, Arc<HistoryManager>>,
+    gb: u32,
+) -> Result<(), String> {
+    if gb == 0 {
+        return Err("The size limit must be at least 1 GB".to_string());
+    }
+    let mut settings = crate::settings::get_settings(&app);
+    settings.recording_size_limit_gb = gb;
+    crate::settings::write_settings(&app, settings);
+
+    history_manager
+        .cleanup_old_entries()
+        .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn update_recording_retention_period(
@@ -126,6 +148,7 @@ pub async fn update_recording_retention_period(
         "days3" => RecordingRetentionPeriod::Days3,
         "weeks2" => RecordingRetentionPeriod::Weeks2,
         "months3" => RecordingRetentionPeriod::Months3,
+        "size_limit" => RecordingRetentionPeriod::SizeLimit,
         _ => return Err(format!("Invalid retention period: {}", period)),
     };
 

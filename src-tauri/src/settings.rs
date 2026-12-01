@@ -278,6 +278,9 @@ pub enum RecordingRetentionPeriod {
     Days3,
     Weeks2,
     Months3,
+    /// Fork: keep dictations while their recordings total at most
+    /// `recording_size_limit_gb`, deleting the oldest first.
+    SizeLimit,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
@@ -538,6 +541,9 @@ pub struct AppSettings {
     pub history_limit: usize,
     #[serde(default = "default_recording_retention_period")]
     pub recording_retention_period: RecordingRetentionPeriod,
+    /// Total size of kept recordings, in GB, for `RecordingRetentionPeriod::SizeLimit`.
+    #[serde(default = "default_recording_size_limit_gb")]
+    pub recording_size_limit_gb: u32,
     #[serde(default)]
     pub paste_method: PasteMethod,
     #[serde(default)]
@@ -764,6 +770,10 @@ fn default_history_limit() -> usize {
 
 fn default_recording_retention_period() -> RecordingRetentionPeriod {
     RecordingRetentionPeriod::PreserveLimit
+}
+
+fn default_recording_size_limit_gb() -> u32 {
+    10
 }
 
 fn default_audio_feedback_volume() -> f32 {
@@ -1107,6 +1117,7 @@ pub fn get_default_settings() -> AppSettings {
         word_correction_threshold: default_word_correction_threshold(),
         history_limit: default_history_limit(),
         recording_retention_period: default_recording_retention_period(),
+        recording_size_limit_gb: default_recording_size_limit_gb(),
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
         auto_submit: default_auto_submit(),
@@ -1591,6 +1602,10 @@ pub fn get_history_limit(app: &AppHandle) -> usize {
 pub fn get_recording_retention_period(app: &AppHandle) -> RecordingRetentionPeriod {
     let settings = get_settings(app);
     settings.recording_retention_period
+}
+
+pub fn get_recording_size_limit_gb(app: &AppHandle) -> u32 {
+    get_settings(app).recording_size_limit_gb
 }
 
 #[cfg(test)]

@@ -814,7 +814,10 @@
         "days3": "Через 3 дні",
         "weeks2": "Через 2 тижні",
         "months3": "Через 3 місяці",
-        "placeholder": "Оберіть період зберігання..."
+        "placeholder": "Оберіть період зберігання...",
+        "sizeLimit": "Keep up to {{size}} GB",
+        "sizeLimitTitle": "Recordings Size Limit",
+        "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },
       "alwaysOnMicrophone": {
         "label": "Постійно активний мікрофон",

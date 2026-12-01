@@ -814,7 +814,10 @@
         "days3": "3 nap után",
         "weeks2": "2 hét után",
         "months3": "3 hónap után",
-        "placeholder": "Megőrzési idő kiválasztása..."
+        "placeholder": "Megőrzési idő kiválasztása...",
+        "sizeLimit": "Keep up to {{size}} GB",
+        "sizeLimitTitle": "Recordings Size Limit",
+        "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },
       "alwaysOnMicrophone": {
         "label": "Mindig bekapcsolt mikrofon",

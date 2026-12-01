@@ -814,7 +814,10 @@
         "days3": "3 օր անց",
         "weeks2": "2 շաբաթ անց",
         "months3": "3 ամիս անց",
-        "placeholder": "Ընտրեք պահպանման ժամկետը…"
+        "placeholder": "Ընտրեք պահպանման ժամկետը…",
+        "sizeLimit": "Keep up to {{size}} GB",
+        "sizeLimitTitle": "Recordings Size Limit",
+        "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },
       "alwaysOnMicrophone": {
         "label": "Միշտ միացված խոսափող",

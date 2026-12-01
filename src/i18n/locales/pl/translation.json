@@ -814,7 +814,10 @@
         "days3": "Po 3 dniach",
         "weeks2": "Po 2 tygodniach",
         "months3": "Po 3 miesiącach",
-        "placeholder": "Wybierz okres retencji..."
+        "placeholder": "Wybierz okres retencji...",
+        "sizeLimit": "Keep up to {{size}} GB",
+        "sizeLimitTitle": "Recordings Size Limit",
+        "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },
       "alwaysOnMicrophone": {
         "label": "Mikrofon zawsze aktywny",

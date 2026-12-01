@@ -814,7 +814,10 @@
         "days3": "3 天后",
         "weeks2": "2 周后",
         "months3": "3 个月后",
-        "placeholder": "选择保留期限..."
+        "placeholder": "选择保留期限...",
+        "sizeLimit": "最多保留 {{size}} GB",
+        "sizeLimitTitle": "录音总大小上限",
+        "sizeLimitDescription": "录音占用超过这个大小时，先删除最旧的"
       },
       "alwaysOnMicrophone": {
         "label": "麦克风常开",

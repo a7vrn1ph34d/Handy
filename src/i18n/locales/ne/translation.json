@@ -814,7 +814,10 @@
         "days3": "3 दिनपछि",
         "weeks2": "2 हप्तापछि",
         "months3": "3 महिनापछि",
-        "placeholder": "राख्ने अवधि चयन गर्नुहोस्..."
+        "placeholder": "राख्ने अवधि चयन गर्नुहोस्...",
+        "sizeLimit": "Keep up to {{size}} GB",
+        "sizeLimitTitle": "Recordings Size Limit",
+        "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },
       "alwaysOnMicrophone": {
         "label": "सधैँ-सक्रिय माइक्रोफोन",

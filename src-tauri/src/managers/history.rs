@@ -445,6 +445,10 @@ impl HistoryManager {
                 let limit = crate::settings::get_history_limit(&self.app_handle);
                 self.cleanup_by_count(limit)
             }
+            crate::settings::RecordingRetentionPeriod::SizeLimit => {
+                let gb = crate::settings::get_recording_size_limit_gb(&self.app_handle);
+                self.cleanup_by_size(u64::from(gb) * 1_000_000_000)
+            }
             _ => {
                 // Use time-based logic
                 self.cleanup_by_time(retention_period)
@@ -509,6 +513,43 @@ impl HistoryManager {
             }
         }
 
+        Ok(())
+    }
+
+    /// Keeps the newest dictations whose recordings fit in `limit_bytes`
+    /// together and deletes the rest (entry and file). Like the count limit,
+    /// saved entries and transcribed files are neither counted nor deleted.
+    fn cleanup_by_size(&self, limit_bytes: u64) -> Result<()> {
+        let conn = self.get_connection()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, file_name FROM transcription_history WHERE saved = 0 AND source_name IS NULL ORDER BY timestamp DESC"
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, i64>("id")?, row.get::<_, String>("file_name")?))
+        })?;
+        let mut entries: Vec<(i64, String)> = Vec::new();
+        for row in rows {
+            entries.push(row?);
+        }
+
+        let sizes: Vec<u64> = entries
+            .iter()
+            .map(|(_, f)| {
+                fs::metadata(self.recordings_dir.join(f))
+                    .map(|m| m.len())
+                    .unwrap_or(0)
+            })
+            .collect();
+        let keep = newest_within_size(&sizes, limit_bytes);
+        if keep < entries.len() {
+            let deleted_count = self.delete_entries_and_files(&entries[keep..])?;
+            if deleted_count > 0 {
+                debug!(
+                    "Cleaned up {} old history entries to stay under {} bytes",
+                    deleted_count, limit_bytes
+                );
+            }
+        }
         Ok(())
     }
 
@@ -730,6 +771,19 @@ impl HistoryManager {
     }
 }
 
+/// How many of `sizes` (newest first) fit in `limit` together: the newest
+/// entries are kept until the next one would push the total past the limit.
+fn newest_within_size(sizes: &[u64], limit: u64) -> usize {
+    let mut total: u64 = 0;
+    for (i, size) in sizes.iter().enumerate() {
+        total = total.saturating_add(*size);
+        if total > limit {
+            return i;
+        }
+    }
+    sizes.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -786,6 +840,26 @@ mod tests {
     fn user_version(conn: &Connection) -> i32 {
         conn.pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("read user_version")
+    }
+
+    #[test]
+    fn size_limit_keeps_the_newest_that_fit() {
+        use super::newest_within_size;
+        // Newest first.
+        assert_eq!(newest_within_size(&[3, 3, 3, 3], 10), 3);
+        assert_eq!(
+            newest_within_size(&[3, 3, 4], 10),
+            3,
+            "exactly at the limit stays"
+        );
+        assert_eq!(newest_within_size(&[], 10), 0);
+        assert_eq!(
+            newest_within_size(&[11, 1], 10),
+            0,
+            "an oversize newest goes too"
+        );
+        // A missing file counts as 0 bytes and never forces a deletion.
+        assert_eq!(newest_within_size(&[0, 0, 5], 5), 3);
     }
 
     #[test]
