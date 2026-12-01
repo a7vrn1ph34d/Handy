@@ -8,6 +8,7 @@ import { SettingsGroup } from "../../ui/SettingsGroup";
 import { OutputDeviceSelector } from "../OutputDeviceSelector";
 import { ShortcutActivationSetting } from "../ShortcutActivation";
 import { AudioFeedback } from "../AudioFeedback";
+import { SoundPicker } from "../SoundPicker";
 import { useSettings } from "../../../hooks/useSettings";
 import { VolumeSlider } from "../VolumeSlider";
 import { MuteWhileRecording } from "../MuteWhileRecording";
@@ -47,6 +48,13 @@ export const GeneralSettings: React.FC = () => {
         <ChannelSelector descriptionMode="tooltip" grouped={true} />
         <MuteWhileRecording descriptionMode="tooltip" grouped={true} />
         <AudioFeedback descriptionMode="tooltip" grouped={true} />
+        {/* Fork: the theme picker lived in the hidden debug page. */}
+        {audioFeedbackEnabled && (
+          <SoundPicker
+            label={t("settings.debug.soundTheme.label")}
+            description={t("settings.debug.soundTheme.description")}
+          />
+        )}
         <OutputDeviceSelector
           descriptionMode="tooltip"
           grouped={true}

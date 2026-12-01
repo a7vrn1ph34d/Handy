@@ -947,6 +947,15 @@ mod tests {
     }
 
     #[test]
+    fn tray_version_matches_the_app_version() {
+        // The tray label reads CARGO_PKG_VERSION; the app's own version is
+        // tauri.conf.json's. The fork bumps both together.
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["version"].as_str(), Some(env!("CARGO_PKG_VERSION")));
+    }
+
+    #[test]
     fn language_menu_leads_with_spoken_languages() {
         let menu = language_menu(
             &settings("auto", "fr en"),

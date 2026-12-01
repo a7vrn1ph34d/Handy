@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { commands } from "@/bindings";
 import { getTranslatedModelName } from "../../lib/utils/modelTranslation";
 import { useModelStore } from "../../stores/modelStore";
+import { useSettings } from "../../hooks/useSettings";
 import { LANGUAGE_DETECTOR_ID } from "../../hooks/useLanguageDetector";
 import {
   areModelsLocked,
@@ -38,6 +39,26 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
     selectModel,
   } = useModelStore();
   const modelsLocked = useModelsLocked();
+  const { getSetting, updateSetting, settings } = useSettings();
+  // Fork: online transcription never uses the local model, so the footer
+  // names the online backend (as the tray does) instead of an idle model.
+  const online = getSetting("transcription_source") === "online";
+  const onlineStt = getSetting("online_stt");
+  const onlineProviderLabel =
+    onlineStt?.provider_id === "custom"
+      ? t("settings.transcriptionSource.customProvider")
+      : (settings?.post_process_providers?.find(
+          (p) => p.id === onlineStt?.provider_id,
+        )?.label ??
+        onlineStt?.provider_id ??
+        "");
+  const onlineDisplayText = [
+    t("tray.online"),
+    onlineProviderLabel,
+    onlineStt?.model ?? "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const [modelStatus, setModelStatus] = useState<ModelStatus>("unloaded");
   const [modelError, setModelError] = useState<string | null>(null);
@@ -147,6 +168,10 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
   }, [selectModel]);
 
   const handleModelSelect = async (modelId: string) => {
+    // Picking a local model while online means "go back to local", as in the tray.
+    if (online) {
+      await updateSetting("transcription_source", "local");
+    }
     setPendingModelId(modelId);
     setModelError(null);
     setShowModelDropdown(false);
@@ -160,6 +185,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
   };
 
   const getModelDisplayText = (): string => {
+    if (online) return onlineDisplayText;
     const verifyingKeys = Object.keys(verifyingModels);
     if (verifyingKeys.length > 0) {
       if (verifyingKeys.length === 1) {
@@ -220,6 +246,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
 
   // Derive display status from model status + store state
   const getDisplayStatus = (): ModelStatus => {
+    if (online) return "ready";
     if (Object.keys(verifyingModels).length > 0) return "verifying";
     if (Object.keys(downloadProgress).length > 0) return "downloading";
     return modelStatus;
@@ -241,7 +268,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
         {showModelDropdown && (
           <ModelDropdown
             models={models}
-            currentModelId={displayModelId}
+            currentModelId={online ? "" : displayModelId}
             locked={modelsLocked}
             onModelSelect={handleModelSelect}
           />
