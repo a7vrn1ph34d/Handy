@@ -815,7 +815,6 @@
         "weeks2": "Após 2 semanas",
         "months3": "Após 3 meses",
         "placeholder": "Selecionar período de retenção...",
-        "sizeLimit": "Keep up to {{size}} GB",
         "sizeLimitTitle": "Recordings Size Limit",
         "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },

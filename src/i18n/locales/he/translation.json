@@ -815,7 +815,6 @@
         "weeks2": "אחרי שבועיים",
         "months3": "אחרי 3 חודשים",
         "placeholder": "בחר משך שמירה...",
-        "sizeLimit": "Keep up to {{size}} GB",
         "sizeLimitTitle": "Recordings Size Limit",
         "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },

@@ -815,7 +815,6 @@
         "weeks2": "Efter 2 uger",
         "months3": "Efter 3 måneder",
         "placeholder": "Vælg opbevaringsperiode...",
-        "sizeLimit": "Keep up to {{size}} GB",
         "sizeLimitTitle": "Recordings Size Limit",
         "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },

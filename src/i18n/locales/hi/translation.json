@@ -815,7 +815,6 @@
         "weeks2": "2 हफ़्ते बाद",
         "months3": "3 महीने बाद",
         "placeholder": "कितने समय तक रखें, यह चुनें...",
-        "sizeLimit": "Keep up to {{size}} GB",
         "sizeLimitTitle": "Recordings Size Limit",
         "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },

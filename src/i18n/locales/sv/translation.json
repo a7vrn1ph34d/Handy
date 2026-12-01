@@ -815,7 +815,6 @@
         "weeks2": "Efter 2 veckor",
         "months3": "Efter 3 månader",
         "placeholder": "Välj lagringsperiod...",
-        "sizeLimit": "Keep up to {{size}} GB",
         "sizeLimitTitle": "Recordings Size Limit",
         "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },

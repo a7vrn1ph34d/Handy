@@ -815,7 +815,6 @@
         "weeks2": "Na 2 weken",
         "months3": "Na 3 maanden",
         "placeholder": "Selecteer bewaarperiode...",
-        "sizeLimit": "Keep up to {{size}} GB",
         "sizeLimitTitle": "Recordings Size Limit",
         "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },

@@ -433,6 +433,15 @@ impl HistoryManager {
     }
 
     pub fn cleanup_old_entries(&self) -> Result<()> {
+        // Fork: recordings are kept by total size only (Settings → Advanced →
+        // History), whatever retention mode an older settings file holds.
+        let gb = crate::settings::get_recording_size_limit_gb(&self.app_handle);
+        self.cleanup_by_size(u64::from(gb.max(1)) * 1_000_000_000)
+    }
+
+    /// Upstream's retention modes; unused while the fork keeps by size only.
+    #[allow(dead_code)]
+    fn cleanup_by_retention_mode(&self) -> Result<()> {
         let retention_period = crate::settings::get_recording_retention_period(&self.app_handle);
 
         match retention_period {

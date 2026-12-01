@@ -815,7 +815,6 @@
         "weeks2": "2 週後",
         "months3": "3 個月後",
         "placeholder": "選擇保留期限...",
-        "sizeLimit": "最多保留 {{size}} GB",
         "sizeLimitTitle": "錄音總大小上限",
         "sizeLimitDescription": "錄音佔用超過這個大小時，先刪除最舊的"
       },

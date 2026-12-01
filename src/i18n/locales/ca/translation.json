@@ -815,7 +815,6 @@
         "weeks2": "Al cap de 2 setmanes",
         "months3": "Al cap de 3 mesos",
         "placeholder": "Selecciona el període de conservació...",
-        "sizeLimit": "Keep up to {{size}} GB",
         "sizeLimitTitle": "Recordings Size Limit",
         "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },

@@ -129,6 +129,13 @@ mod macos_mute {
     };
     use std::ffi::c_void;
     use std::ptr::{null, NonNull};
+    use std::sync::Mutex;
+
+    /// The device our mute was applied to. Unmuting targets it, not whatever
+    /// is the default output by then: putting on AirPods mid-recording used to
+    /// unmute the new default and leave the AirPods muted, and since a muted
+    /// device reads as "already muted" next time, they then stayed muted.
+    static MUTED_DEVICE: Mutex<Option<AudioObjectID>> = Mutex::new(None);
 
     fn default_output_device() -> Option<AudioObjectID> {
         let address = AudioObjectPropertyAddress {
@@ -192,7 +199,15 @@ mod macos_mute {
     }
 
     pub fn set(mute: bool) {
-        let Some(device) = default_output_device() else {
+        let mut muted_device = MUTED_DEVICE.lock().unwrap_or_else(|e| e.into_inner());
+        let target = if mute {
+            let device = default_output_device();
+            *muted_device = device;
+            device
+        } else {
+            muted_device.take().or_else(default_output_device)
+        };
+        let Some(device) = target else {
             log::debug!("mute: no default output device");
             return;
         };
@@ -354,8 +369,9 @@ struct MuteState {
 enum MuteRequest {
     /// Mute, remembering the prior state (no-op if our mute is active).
     Apply,
-    /// Undo our mute, if active, back to the remembered state.
-    Restore,
+    /// Undo our mute, if active, back to the remembered state. The sender,
+    /// if any, is signalled once that is done (or there was nothing to undo).
+    Restore(Option<mpsc::Sender<()>>),
 }
 
 /// Runs "mute while recording" on its own thread. Recording start, stop and
@@ -400,16 +416,21 @@ impl MuteWorker {
                                 state.prev_muted
                             );
                         }
-                        MuteRequest::Restore if state.did_mute => {
-                            restore_mute(state.prev_muted, &set);
-                            state.did_mute = false;
-                            debug!(
-                                "Mute removed in {:?} (restored prev_muted={:?})",
-                                started.elapsed(),
-                                state.prev_muted
-                            );
+                        MuteRequest::Restore(done) => {
+                            if state.did_mute {
+                                restore_mute(state.prev_muted, &set);
+                                state.did_mute = false;
+                                debug!(
+                                    "Mute removed in {:?} (restored prev_muted={:?})",
+                                    started.elapsed(),
+                                    state.prev_muted
+                                );
+                            }
+                            if let Some(done) = done {
+                                let _ = done.send(());
+                            }
                         }
-                        _ => {}
+                        MuteRequest::Apply => {}
                     }
                 }
             })
@@ -422,7 +443,15 @@ impl MuteWorker {
     }
 
     fn restore(&self) {
-        let _ = self.requests.send(MuteRequest::Restore);
+        let _ = self.requests.send(MuteRequest::Restore(None));
+    }
+
+    /// Like `restore`, returning a receiver that fires once the system audio
+    /// is back (or the worker is gone).
+    fn restore_and_notify(&self) -> mpsc::Receiver<()> {
+        let (done, receiver) = mpsc::channel();
+        let _ = self.requests.send(MuteRequest::Restore(Some(done)));
+        receiver
     }
 }
 
@@ -941,9 +970,11 @@ impl AudioRecordingManager {
     }
 
     /// Removes mute if it was applied, restoring the system's prior mute state
-    /// (a system already muted before recording stays muted).
-    pub fn remove_mute(&self) {
-        self.mute.restore();
+    /// (a system already muted before recording stays muted). Only queues the
+    /// unmute; the returned receiver fires once it is done, for the stop cue
+    /// to wait on (never the caller).
+    pub fn remove_mute(&self) -> mpsc::Receiver<()> {
+        self.mute.restore_and_notify()
     }
 
     pub fn start_microphone_stream(&self) -> Result<(), anyhow::Error> {
@@ -1524,6 +1555,30 @@ mod tests {
 
     /// A system that was muted before recording stays muted afterwards, and a
     /// repeated Apply does not record our own mute as the prior state.
+    #[test]
+    fn restore_notifies_after_the_unmute() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let worker = {
+            let log = Arc::clone(&log);
+            MuteWorker::spawn_with(
+                || Some(false),
+                move |m| {
+                    std::thread::sleep(Duration::from_millis(50));
+                    log.lock().unwrap().push(m);
+                },
+            )
+        };
+        worker.apply();
+        let done = worker.restore_and_notify();
+        done.recv_timeout(Duration::from_secs(2)).unwrap();
+        // The unmute has run by the time the stop cue is allowed to play.
+        assert_eq!(*log.lock().unwrap(), vec![true, false]);
+
+        // Nothing to undo still answers, so the cue never waits in vain.
+        let idle = worker.restore_and_notify();
+        assert!(idle.recv_timeout(Duration::from_secs(2)).is_ok());
+    }
+
     #[test]
     fn mute_worker_keeps_a_prior_mute() {
         let calls = Arc::new(Mutex::new(Vec::new()));

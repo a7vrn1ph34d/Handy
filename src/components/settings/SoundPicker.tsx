@@ -46,6 +46,8 @@ export const SoundPicker: React.FC<SoundPickerProps> = ({
 
   const handlePlayBothSounds = async () => {
     await playTestSound("start");
+    // A pause like a short dictation, so the two cues don't run together.
+    await new Promise((resolve) => setTimeout(resolve, 900));
     await playTestSound("stop");
   };
 

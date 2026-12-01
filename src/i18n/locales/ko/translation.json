@@ -815,7 +815,6 @@
         "weeks2": "2주 후",
         "months3": "3개월 후",
         "placeholder": "보관 기간 선택...",
-        "sizeLimit": "Keep up to {{size}} GB",
         "sizeLimitTitle": "Recordings Size Limit",
         "sizeLimitDescription": "When recordings take more space than this, the oldest are deleted first"
       },

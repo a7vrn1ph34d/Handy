@@ -1,6 +1,6 @@
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use crate::apple_intelligence;
-use crate::audio_feedback::{play_feedback_sound, play_feedback_sound_blocking, SoundType};
+use crate::audio_feedback::{play_feedback_sound_blocking, SoundType};
 use crate::audio_toolkit::VadPolicy;
 use crate::managers::audio::{recording_notice_code, AudioRecordingManager};
 use crate::managers::history::HistoryManager;
@@ -735,11 +735,14 @@ impl ShortcutAction for TranscribeAction {
             show_transcribing_overlay(app);
         }
 
-        // Unmute before playing audio feedback so the stop sound is audible
-        rm.remove_mute();
-
-        // Play audio feedback for recording stop
-        play_feedback_sound(app, SoundType::Stop);
+        // The stop sound must follow the unmute, which runs on the mute
+        // worker: wait for it there (bounded), never on this path.
+        let unmuted = rm.remove_mute();
+        let app_for_cue = app.clone();
+        std::thread::spawn(move || {
+            let _ = unmuted.recv_timeout(Duration::from_millis(500));
+            play_feedback_sound_blocking(&app_for_cue, SoundType::Stop);
+        });
 
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
         let post_process = self.post_process;
