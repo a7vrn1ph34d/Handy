@@ -121,19 +121,69 @@ fn language_hint(settings: &AppSettings) -> Option<String> {
     valid.then_some(base)
 }
 
-/// Custom words as a Whisper prompt, which biases the spelling of names and
-/// jargon. Cut at a word boundary to stay under the prompt limit.
-fn custom_words_prompt(words: &[String]) -> Option<String> {
-    let mut prompt = String::new();
-    for word in words.iter().map(|w| w.trim()).filter(|w| !w.is_empty()) {
-        let extra = if prompt.is_empty() { 0 } else { 2 } + word.chars().count();
-        if prompt.chars().count() + extra > MAX_PROMPT_CHARS {
+/// Whisper copies the style of its prompt. Without a punctuated example it
+/// often writes Chinese with no punctuation at all, and a bare list of custom
+/// words strips punctuation from English too. Tested on Groq
+/// whisper-large-v3-turbo, 2026-12-01 (`notes/online-stt.md`).
+const ZH_PUNCTUATION_EXAMPLE: &str = "以下是普通话的句子，使用标点符号。";
+const EN_PUNCTUATION_EXAMPLE: &str = "Hello, welcome. This sentence has punctuation.";
+
+/// A punctuated sentence in a language the person speaks: the one picked in
+/// settings, else their spoken languages. Chinese wins when present, since the
+/// Chinese example also keeps English punctuated. Other languages get none:
+/// an example in the wrong language can pull the output toward it.
+fn punctuation_example(settings: &AppSettings) -> Option<&'static str> {
+    let selected = settings.selected_language.trim();
+    let languages: Vec<&str> = if !selected.is_empty() && !selected.eq_ignore_ascii_case("auto") {
+        vec![selected]
+    } else {
+        settings
+            .spoken_languages
+            .iter()
+            .map(|l| l.as_str())
+            .collect()
+    };
+    let base = |l: &str| {
+        l.split(['-', '_'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+    };
+    if languages.iter().any(|l| base(l) == "zh") {
+        Some(ZH_PUNCTUATION_EXAMPLE)
+    } else if languages.iter().any(|l| base(l) == "en") {
+        Some(EN_PUNCTUATION_EXAMPLE)
+    } else {
+        None
+    }
+}
+
+/// The Whisper prompt: a punctuation example, then the custom words, which
+/// bias the spelling of names and jargon. Words are cut at a word boundary to
+/// stay under the prompt limit.
+fn whisper_prompt(settings: &AppSettings) -> Option<String> {
+    let mut prompt = punctuation_example(settings)
+        .unwrap_or_default()
+        .to_string();
+    let mut first_word = true;
+    for word in settings
+        .custom_words
+        .iter()
+        .map(|w| w.trim())
+        .filter(|w| !w.is_empty())
+    {
+        // "。会话" reads naturally; after an English sentence a space is needed.
+        let separator = match (first_word, prompt.chars().last()) {
+            (false, _) => ", ",
+            (true, Some(c)) if c.is_ascii() => " ",
+            (true, _) => "",
+        };
+        if prompt.chars().count() + separator.len() + word.chars().count() > MAX_PROMPT_CHARS {
             break;
         }
-        if !prompt.is_empty() {
-            prompt.push_str(", ");
-        }
+        prompt.push_str(separator);
         prompt.push_str(word);
+        first_word = false;
     }
     (!prompt.is_empty()).then_some(prompt)
 }
@@ -267,7 +317,7 @@ pub async fn transcribe(settings: &AppSettings, pcm: &[f32]) -> Result<Transcrip
     if let Some(language) = &language {
         form = form.text("language", language.clone());
     }
-    if let Some(prompt) = custom_words_prompt(&settings.custom_words) {
+    if let Some(prompt) = whisper_prompt(settings) {
         form = form.text("prompt", prompt);
     }
 
@@ -453,11 +503,44 @@ mod tests {
 
     #[test]
     fn prompt_is_capped_at_a_word_boundary() {
-        let words: Vec<String> = (0..100).map(|i| format!("word{i}")).collect();
-        let prompt = custom_words_prompt(&words).unwrap();
+        let mut settings = get_default_settings();
+        settings.spoken_languages = vec!["en".into()];
+        settings.custom_words = (0..100).map(|i| format!("word{i}")).collect();
+        let prompt = whisper_prompt(&settings).unwrap();
         assert!(prompt.chars().count() <= MAX_PROMPT_CHARS);
+        assert!(prompt.starts_with(EN_PUNCTUATION_EXAMPLE));
         assert!(prompt.ends_with(|c: char| c.is_ascii_digit()));
-        assert_eq!(custom_words_prompt(&[" ".into()]), None);
+    }
+
+    #[test]
+    fn prompt_carries_a_punctuation_example_in_the_right_language() {
+        let mut settings = get_default_settings();
+        settings.selected_language = "auto".into();
+        settings.custom_words = vec![" ".into(), "会话".into()];
+
+        settings.spoken_languages = vec!["en".into(), "zh".into()];
+        assert_eq!(
+            whisper_prompt(&settings).as_deref(),
+            Some("以下是普通话的句子，使用标点符号。会话")
+        );
+
+        settings.spoken_languages = vec!["en".into()];
+        assert_eq!(
+            whisper_prompt(&settings).as_deref(),
+            Some("Hello, welcome. This sentence has punctuation. 会话")
+        );
+
+        // An explicit selection overrides the spoken languages.
+        settings.selected_language = "zh-Hans".into();
+        assert!(whisper_prompt(&settings)
+            .unwrap()
+            .starts_with(ZH_PUNCTUATION_EXAMPLE));
+
+        // No example for other languages; custom words alone, or nothing.
+        settings.selected_language = "fr".into();
+        assert_eq!(whisper_prompt(&settings).as_deref(), Some("会话"));
+        settings.custom_words.clear();
+        assert_eq!(whisper_prompt(&settings), None);
     }
 
     /// End-to-end through the real HTTP client against a local socket that
@@ -540,23 +623,30 @@ mod tests {
     #[test]
     #[ignore]
     fn groq_live() {
+        // HANDY_TEST_WAV: one or more 16 kHz mono WAVs, separated by ':'.
+        // Settings match a mixed Chinese/English speaker with one custom word.
         let key = std::env::var("GROQ_API_KEY").expect("GROQ_API_KEY");
-        let path = std::env::var("HANDY_TEST_WAV").expect("HANDY_TEST_WAV");
-        let mut reader = hound::WavReader::open(&path).expect("open wav");
-        let spec = reader.spec();
-        assert_eq!(
-            (spec.sample_rate, spec.channels),
-            (16_000, 1),
-            "need 16 kHz mono"
-        );
-        let pcm: Vec<f32> = reader
-            .samples::<i16>()
-            .map(|s| s.expect("sample") as f32 / i16::MAX as f32)
-            .collect();
-        let settings = online_settings("groq", &key);
-        let started = Instant::now();
-        let result = tauri::async_runtime::block_on(transcribe(&settings, &pcm)).expect("groq");
-        println!("{:?} -> {:?}", started.elapsed(), result.text);
-        assert!(!result.text.trim().is_empty());
+        let paths = std::env::var("HANDY_TEST_WAV").expect("HANDY_TEST_WAV");
+        let mut settings = online_settings("groq", &key);
+        settings.selected_language = "auto".into();
+        settings.spoken_languages = vec!["en".into(), "zh".into()];
+        settings.custom_words = vec!["Handy".into()];
+        for path in paths.split(':') {
+            let mut reader = hound::WavReader::open(path).expect("open wav");
+            let spec = reader.spec();
+            assert_eq!(
+                (spec.sample_rate, spec.channels),
+                (16_000, 1),
+                "need 16 kHz mono"
+            );
+            let pcm: Vec<f32> = reader
+                .samples::<i16>()
+                .map(|s| s.expect("sample") as f32 / i16::MAX as f32)
+                .collect();
+            let started = Instant::now();
+            let result = tauri::async_runtime::block_on(transcribe(&settings, &pcm)).expect("groq");
+            println!("{:?} -> {:?}", started.elapsed(), result.text);
+            assert!(!result.text.trim().is_empty());
+        }
     }
 }
