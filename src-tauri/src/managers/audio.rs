@@ -102,46 +102,115 @@ fn set_mute(mute: bool) {
 
     #[cfg(target_os = "macos")]
     {
-        let script = format!(
-            "set volume output muted {}",
-            if mute { "true" } else { "false" }
-        );
-        let _ = run_osascript(&script);
+        macos_mute::set(mute);
     }
 }
 
-/// Longest wait for one `osascript` call. It normally takes ~0.2 s, but under
-/// heavy load one call was seen to hang for ~24 s; `apply_mute` holds the mute
-/// lock while it runs, so stopping the recording hung with it.
+/// System output mute on macOS, read and written straight through CoreAudio
+/// on the default output device. This used to spawn `osascript` for every
+/// get and set; a process launch takes ~0.2 s normally but several seconds
+/// under heavy load, and it ran on the recording start/stop path while
+/// holding the mute lock, so stopping a recording hung behind it. These calls
+/// are in-process requests to coreaudiod and finish in well under a
+/// millisecond.
+///
+/// `set volume output muted` (what the old AppleScript ran) mutes the same
+/// device property. Devices with no mute control at all (some HDMI and
+/// DisplayPort outputs) could not be muted that way either; for those,
+/// nothing happens, as before.
 #[cfg(target_os = "macos")]
-const OSASCRIPT_TIMEOUT: Duration = Duration::from_secs(2);
+mod macos_mute {
+    use objc2_core_audio::{
+        kAudioDevicePropertyMute, kAudioHardwarePropertyDefaultOutputDevice,
+        kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject, AudioObjectGetPropertyData,
+        AudioObjectHasProperty, AudioObjectID, AudioObjectPropertyAddress,
+        AudioObjectSetPropertyData,
+    };
+    use std::ffi::c_void;
+    use std::ptr::{null, NonNull};
 
-/// Runs one AppleScript line, giving up (and killing the process) after
-/// `OSASCRIPT_TIMEOUT`. std has no wait-with-timeout on a child process and
-/// there is no exit event to block on without an extra thread per call, so
-/// this polls `try_wait` every 20 ms; the wait is bounded at 2 s and the
-/// normal case ends within ~10 polls.
-#[cfg(target_os = "macos")]
-fn run_osascript(script: &str) -> Option<std::process::Output> {
-    use std::process::{Command, Stdio};
+    fn default_output_device() -> Option<AudioObjectID> {
+        let address = AudioObjectPropertyAddress {
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+        let mut device: AudioObjectID = 0;
+        let mut size = std::mem::size_of::<AudioObjectID>() as u32;
+        // SAFETY: `address`, `size` and `device` are live locals of the sizes
+        // CoreAudio expects for this property.
+        let status = unsafe {
+            AudioObjectGetPropertyData(
+                kAudioObjectSystemObject as AudioObjectID,
+                NonNull::from(&address),
+                0,
+                null(),
+                NonNull::from(&mut size),
+                NonNull::from(&mut device).cast::<c_void>(),
+            )
+        };
+        (status == 0 && device != 0).then_some(device)
+    }
 
-    let mut child = Command::new("osascript")
-        .args(["-e", script])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let deadline = Instant::now() + OSASCRIPT_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => return child.wait_with_output().ok(),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                warn!("osascript did not finish within {OSASCRIPT_TIMEOUT:?}; skipped: {script}");
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
+    /// The mute controls the device has: the whole-device one if present,
+    /// else one per channel (checked for the first two, i.e. stereo).
+    fn mute_addresses(device: AudioObjectID) -> Vec<AudioObjectPropertyAddress> {
+        let address = |element| AudioObjectPropertyAddress {
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioObjectPropertyScopeOutput,
+            mElement: element,
+        };
+        // SAFETY: the address is a live local.
+        let has = |a: &AudioObjectPropertyAddress| unsafe {
+            AudioObjectHasProperty(device, NonNull::from(a))
+        };
+        let main = address(kAudioObjectPropertyElementMain);
+        if has(&main) {
+            return vec![main];
+        }
+        [1, 2].into_iter().map(address).filter(|a| has(a)).collect()
+    }
+
+    pub fn get() -> Option<bool> {
+        let device = default_output_device()?;
+        let address = *mute_addresses(device).first()?;
+        let mut muted: u32 = 0;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        // SAFETY: as in `default_output_device`; the mute property is a UInt32.
+        let status = unsafe {
+            AudioObjectGetPropertyData(
+                device,
+                NonNull::from(&address),
+                0,
+                null(),
+                NonNull::from(&mut size),
+                NonNull::from(&mut muted).cast::<c_void>(),
+            )
+        };
+        (status == 0).then_some(muted != 0)
+    }
+
+    pub fn set(mute: bool) {
+        let Some(device) = default_output_device() else {
+            log::debug!("mute: no default output device");
+            return;
+        };
+        let value: u32 = mute.into();
+        for address in mute_addresses(device) {
+            // SAFETY: as in `get`; CoreAudio copies the value before returning.
+            let status = unsafe {
+                AudioObjectSetPropertyData(
+                    device,
+                    NonNull::from(&address),
+                    0,
+                    null(),
+                    std::mem::size_of::<u32>() as u32,
+                    NonNull::from(&value).cast::<c_void>(),
+                )
+            };
+            if status != 0 {
+                log::debug!("mute: setting device {device} failed (OSStatus {status})");
             }
         }
     }
@@ -236,15 +305,7 @@ fn get_mute() -> Option<bool> {
 
 #[cfg(target_os = "macos")]
 fn get_mute() -> Option<bool> {
-    let out = run_osascript("output muted of (get volume settings)")?;
-    if !out.status.success() {
-        return None;
-    }
-    match String::from_utf8_lossy(&out.stdout).trim() {
-        "true" => Some(true),
-        "false" => Some(false),
-        _ => None,
-    }
+    macos_mute::get()
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
@@ -1392,15 +1453,43 @@ impl AudioRecordingManager {
 mod tests {
     use super::*;
 
+    /// Reads the real system state and writes back the same value, so the
+    /// output is never left changed. Skips when there is no output device
+    /// with a mute control (e.g. CI machines).
+    /// Flips the real system mute for a moment and checks that macOS (via
+    /// AppleScript, which the old code used) sees the same state, then puts
+    /// it back. Run by hand: `cargo test --lib coreaudio_mute_matches -- --ignored`.
     #[cfg(target_os = "macos")]
     #[test]
-    fn osascript_answers_and_hung_calls_are_cut_off() {
-        let out = run_osascript("return 1 + 1").expect("osascript runs");
-        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "2");
+    #[ignore]
+    fn coreaudio_mute_matches_applescript() {
+        let applescript = || {
+            let out = std::process::Command::new("osascript")
+                .args(["-e", "output muted of (get volume settings)"])
+                .output()
+                .expect("osascript");
+            String::from_utf8_lossy(&out.stdout).trim() == "true"
+        };
+        let before = get_mute().expect("an output device with a mute control");
+        assert_eq!(applescript(), before);
+        set_mute(!before);
+        let flipped = (get_mute(), applescript());
+        set_mute(before);
+        assert_eq!(flipped, (Some(!before), !before));
+        assert_eq!((get_mute(), applescript()), (Some(before), before));
+    }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn coreaudio_mute_round_trips_quickly() {
+        let Some(before) = get_mute() else {
+            eprintln!("no output device with a mute control; skipped");
+            return;
+        };
         let started = Instant::now();
-        assert!(run_osascript("delay 10").is_none());
-        assert!(started.elapsed() < OSASCRIPT_TIMEOUT + Duration::from_secs(1));
+        set_mute(before);
+        assert_eq!(get_mute(), Some(before));
+        assert!(started.elapsed() < Duration::from_millis(200));
     }
 
     /// A recorder error, without touching a device: the request is rejected
