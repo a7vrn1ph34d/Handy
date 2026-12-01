@@ -5,6 +5,7 @@ import { PlayIcon } from "lucide-react";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useSettings } from "../../hooks/useSettings";
+import type { SoundTheme } from "../../bindings";
 
 interface SoundPickerProps {
   label: string;
@@ -31,6 +32,11 @@ export const SoundPicker: React.FC<SoundPickerProps> = ({
   const options: DropdownOption[] = [
     { value: "marimba", label: "Marimba" },
     { value: "pop", label: "Pop" },
+    { value: "ding", label: "Ding" },
+    { value: "chime", label: "Chime" },
+    { value: "bubble", label: "Bubble" },
+    { value: "glass", label: "Glass" },
+    { value: "soft", label: "Soft" },
   ];
 
   // Only add Custom option if both custom sound files exist
@@ -54,7 +60,7 @@ export const SoundPicker: React.FC<SoundPickerProps> = ({
         <Dropdown
           selectedValue={selectedTheme}
           onSelect={(value) =>
-            updateSetting("sound_theme", value as "marimba" | "pop" | "custom")
+            updateSetting("sound_theme", value as SoundTheme)
           }
           options={options}
           onOpen={checkCustomSounds}

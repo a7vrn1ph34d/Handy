@@ -341,6 +341,12 @@ impl ModelUnloadTimeout {
 pub enum SoundTheme {
     Marimba,
     Pop,
+    // Fork additions: short synthesised chimes (voice-input scripts/make_chimes.py).
+    Ding,
+    Chime,
+    Bubble,
+    Glass,
+    Soft,
     Custom,
 }
 
@@ -349,6 +355,11 @@ impl SoundTheme {
         match self {
             SoundTheme::Marimba => "marimba",
             SoundTheme::Pop => "pop",
+            SoundTheme::Ding => "ding",
+            SoundTheme::Chime => "chime",
+            SoundTheme::Bubble => "bubble",
+            SoundTheme::Glass => "glass",
+            SoundTheme::Soft => "soft",
             SoundTheme::Custom => "custom",
         }
     }
@@ -1585,6 +1596,24 @@ pub fn get_recording_retention_period(app: &AppHandle) -> RecordingRetentionPeri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_bundled_sound_theme_ships_both_files() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        for theme in [
+            SoundTheme::Marimba,
+            SoundTheme::Pop,
+            SoundTheme::Ding,
+            SoundTheme::Chime,
+            SoundTheme::Bubble,
+            SoundTheme::Glass,
+            SoundTheme::Soft,
+        ] {
+            for path in [theme.to_start_path(), theme.to_stop_path()] {
+                assert!(dir.join(&path).is_file(), "{theme:?}: missing {path}");
+            }
+        }
+    }
 
     #[test]
     fn stored_binding_returns_the_requested_binding() {
