@@ -175,6 +175,61 @@ fn parse_transcript(body: &str) -> String {
         .unwrap_or_else(|| body.trim().to_string())
 }
 
+/// Whisper often writes ASCII punctuation inside Chinese text ("开会,讨论").
+/// Turns `, ? ! : ;` into their full-width forms when the nearest non-space
+/// character on either side is a Han character, and `.` into `。` only after
+/// one (so "Mr.王" and "..." stay as they are). Spaces around a converted
+/// mark are dropped. Numbers and English sentences are left alone.
+fn fullwidth_cjk_punctuation(text: &str) -> String {
+    use crate::chinese_script::is_han;
+
+    let chars: Vec<char> = text.chars().collect();
+    let neighbour = |from: usize, step: isize| -> Option<char> {
+        let mut i = from as isize + step;
+        while i >= 0 && (i as usize) < chars.len() {
+            let c = chars[i as usize];
+            if !c.is_whitespace() {
+                return Some(c);
+            }
+            i += step;
+        }
+        None
+    };
+
+    let mut out = String::with_capacity(text.len());
+    let mut skip_spaces = false;
+    for (i, &c) in chars.iter().enumerate() {
+        if skip_spaces && c.is_whitespace() {
+            continue;
+        }
+        skip_spaces = false;
+        let prev = neighbour(i, -1);
+        let next = neighbour(i, 1);
+        let prev_han = prev.is_some_and(is_han);
+        let next_han = next.is_some_and(is_han);
+        let wide = match c {
+            ',' | '?' | '!' | ':' | ';' if prev_han || next_han => Some(match c {
+                ',' => '，',
+                '?' => '？',
+                '!' => '！',
+                ':' => '：',
+                _ => '；',
+            }),
+            '.' if prev_han && chars.get(i + 1) != Some(&'.') => Some('。'),
+            _ => None,
+        };
+        match wide {
+            Some(w) => {
+                out.truncate(out.trim_end().len());
+                out.push(w);
+                skip_spaces = true;
+            }
+            None => out.push(c),
+        }
+    }
+    out
+}
+
 /// Sends a finished 16 kHz recording to the configured endpoint and returns
 /// its text, cleaned up the same way a local transcript is.
 pub async fn transcribe(settings: &AppSettings, pcm: &[f32]) -> Result<Transcription, String> {
@@ -271,7 +326,7 @@ pub async fn transcribe(settings: &AppSettings, pcm: &[f32]) -> Result<Transcrip
         endpoint.label,
         raw.chars().count()
     );
-    let text = finish_external_text(raw, settings, language.as_deref());
+    let text = fullwidth_cjk_punctuation(&finish_external_text(raw, settings, language.as_deref()));
     Ok(Transcription {
         text,
         language: Some(LanguageDecision {
@@ -309,6 +364,41 @@ mod tests {
         assert_eq!(wav.len(), 44 + 3 * 2);
         let declared = u32::from_le_bytes([wav[40], wav[41], wav[42], wav[43]]);
         assert_eq!(declared, 6);
+    }
+
+    #[test]
+    fn widens_punctuation_inside_chinese() {
+        let cases = [
+            (
+                "今天下午三点开会,讨论Handy的在线转写功能。",
+                "今天下午三点开会，讨论Handy的在线转写功能。",
+            ),
+            ("你吃饭了吗?", "你吃饭了吗？"),
+            ("太好了! 我们走吧.", "太好了！我们走吧。"),
+            ("注意:明天放假;后天上班", "注意：明天放假；后天上班"),
+            ("我用Handy, 很好用", "我用Handy，很好用"),
+            ("开会 , 讨论", "开会，讨论"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(fullwidth_cjk_punctuation(input), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn leaves_english_and_numbers_alone() {
+        for input in [
+            "Hello, world! How are you?",
+            "价格是3,000元",
+            "12:30开会",
+            "版本1.5发布",
+            "Mr.王来了",
+            "等等...",
+            "用Node.js写",
+            "见 https://example.com:8080/a",
+            "",
+        ] {
+            assert_eq!(fullwidth_cjk_punctuation(input), input, "{input}");
+        }
     }
 
     #[test]

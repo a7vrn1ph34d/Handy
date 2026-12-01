@@ -37,7 +37,7 @@ impl ChineseVariety {
 }
 
 /// CJK ideographs (Han characters), the only characters OpenCC rewrites.
-fn is_han(c: char) -> bool {
+pub(crate) fn is_han(c: char) -> bool {
     matches!(c,
         '\u{3400}'..='\u{4DBF}'
         | '\u{4E00}'..='\u{9FFF}'
