@@ -649,13 +649,16 @@ fn open_microphone_on_channel(
 /// One recording session's first-sample notification. Waiting on this never
 /// blocks the shortcut coordinator: callers hand it to a dedicated worker.
 pub struct RecordingReadiness {
-    receiver: mpsc::Receiver<()>,
+    /// Carries how many ms of digital silence came before real input.
+    receiver: mpsc::Receiver<u64>,
     generation: u64,
 }
 
 impl RecordingReadiness {
-    pub fn wait(self) -> bool {
-        self.receiver.recv().is_ok()
+    /// Waits for real input; `Some(ms of digital silence before it)`, or
+    /// `None` if the recording ended without any.
+    pub fn wait(self) -> Option<u64> {
+        self.receiver.recv().ok()
     }
 
     pub fn generation(&self) -> u64 {

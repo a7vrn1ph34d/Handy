@@ -38,7 +38,7 @@ const FRAME: usize = 4;
 
 struct Harness {
     sink: CaptureSink,
-    ready: mpsc::Receiver<()>,
+    ready: mpsc::Receiver<u64>,
     fed: Arc<Mutex<Vec<f32>>>,
     hangover: Arc<Mutex<Option<usize>>>,
     resets: Arc<Mutex<usize>>,
@@ -112,9 +112,10 @@ fn readiness_falls_back_after_long_digital_silence() {
     }
     assert!(h.ready.try_recv().is_err());
 
-    // A muted microphone must still leave the arming state.
+    // A muted microphone must still leave the arming state, reporting the
+    // silence it waited through.
     h.sink.process_chunk(chunk(&zeros, FRAME));
-    assert!(h.ready.try_recv().is_ok());
+    assert_eq!(h.ready.try_recv(), Ok(1500));
     assert!(h.sink.finish().input_silent);
 }
 

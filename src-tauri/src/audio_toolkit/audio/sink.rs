@@ -93,7 +93,7 @@ pub struct CaptureSink {
     /// while it switches to its microphone profile (0.3–0.45 s measured on
     /// AirPods Pro), and signalling on those let the overlay say "speak" while
     /// the first words were still being lost.
-    ready: Option<mpsc::Sender<()>>,
+    ready: Option<mpsc::Sender<u64>>,
     /// Frames received while `ready` was still pending, all digital silence.
     frames_before_ready: usize,
     samples: Vec<f32>,
@@ -117,7 +117,7 @@ impl CaptureSink {
         policy: VadPolicy,
         on_levels: LevelCallback,
         on_audio: AudioFrameCallback,
-        ready: mpsc::Sender<()>,
+        ready: mpsc::Sender<u64>,
     ) -> Self {
         if policy != VadPolicy::Disabled {
             let hangover = vad.hangover_for(policy);
@@ -205,7 +205,13 @@ impl Sink for CaptureSink {
                     );
                 }
                 if let Some(ready) = self.ready.take() {
-                    let _ = ready.send(());
+                    // How long the device sent only digital silence first: a
+                    // Bluetooth headset switching to its microphone. Its
+                    // output path is switching too, so the start cue waits.
+                    let warmup_ms = (self.frames_before_ready * 1000
+                        / constants::WHISPER_SAMPLE_RATE as usize)
+                        as u64;
+                    let _ = ready.send(warmup_ms);
                 }
             }
         }

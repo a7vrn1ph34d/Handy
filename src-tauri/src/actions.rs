@@ -104,6 +104,12 @@ const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 /// client only bounds connecting, so an endpoint that accepts the request and
 /// never answers would otherwise hold the dictation until a proxy gives up.
 const POST_PROCESS_TIMEOUT: Duration = Duration::from_secs(60);
+/// Digital silence before real input that marks a Bluetooth profile switch
+/// (AirPods Pro: 300-650 ms measured; wired and built-in mics: ~0).
+const HEADSET_WARMUP_MIN_MS: u64 = 100;
+/// How long the start cue waits after such a switch for the headset's
+/// output to come up.
+const HEADSET_OUTPUT_SETTLE: Duration = Duration::from_millis(400);
 
 /// Bumped per recording session, so a late paste from an earlier session
 /// doesn't reset the tray or hide the overlay of a newer one.
@@ -634,9 +640,22 @@ impl ShortcutAction for TranscribeAction {
                 let app_clone = app.clone();
                 let rm_clone = Arc::clone(&rm);
                 std::thread::spawn(move || {
-                    if !readiness.wait() {
+                    let Some(warmup_ms) = readiness.wait() else {
                         debug!("Microphone readiness wait ended without receiving samples");
                         return;
+                    };
+
+                    // A Bluetooth headset that just switched to its microphone
+                    // is still switching its output too: a cue played now is
+                    // lost (heard as a missing first chime after an idle spell).
+                    // Hold the cue and the ready state until the output settles;
+                    // the recording is already capturing meanwhile.
+                    if warmup_ms >= HEADSET_WARMUP_MIN_MS {
+                        debug!(
+                            "Microphone warmed up for {warmup_ms} ms; holding the start cue {:?} for the output to settle",
+                            HEADSET_OUTPUT_SETTLE
+                        );
+                        std::thread::sleep(HEADSET_OUTPUT_SETTLE);
                     }
 
                     // Development-only preview hook for evaluating the brief
