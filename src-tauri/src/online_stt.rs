@@ -124,7 +124,7 @@ fn language_hint(settings: &AppSettings) -> Option<String> {
 /// Whisper copies the style of its prompt. Without a punctuated example it
 /// often writes Chinese with no punctuation at all, and a bare list of custom
 /// words strips punctuation from English too. Tested on Groq
-/// whisper-large-v3-turbo, 2026-12-01 (`notes/online-stt.md`).
+/// whisper-large-v3-turbo, 2026-12-01.
 const ZH_PUNCTUATION_EXAMPLE: &str = "以下是普通话的句子，使用标点符号。";
 const EN_PUNCTUATION_EXAMPLE: &str = "Hello, welcome. This sentence has punctuation.";
 
