@@ -11,7 +11,9 @@ name: "Fork release (macOS)"
 #
 # Secrets:
 #   FORK_SIGNING_CERTIFICATE           base64 of a .p12 holding the
-#                                      "Voice Input Self-Signed" identity
+#                                      "Handy Fork Self-Signed" identity
+#                                      (made by the fork owner's
+#                                      create-signing-cert.sh)
 #   FORK_SIGNING_CERTIFICATE_PASSWORD  the .p12's password
 #
 # The same certificate must sign every release: macOS ties Accessibility and
@@ -30,9 +32,7 @@ permissions:
   contents: write
 
 env:
-  SIGNING_IDENTITY: "Voice Input Self-Signed"
-  # SHA-1 of that certificate; the build fails if anything else signed it.
-  SIGNING_CERT_SHA1: "a924cfbf9b16a149316fe8c2ece5f0970391e4fd"
+  SIGNING_IDENTITY: "Handy Fork Self-Signed"
 
 jobs:
   create-release:
@@ -104,9 +104,13 @@ jobs:
           security set-keychain-settings -t 3600 -u build.keychain
           security import "$P12" -k build.keychain -P "$CERT_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
+          # The signature check below compares against this certificate's SHA-1.
+          SHA1=$(/usr/bin/openssl pkcs12 -in "$P12" -passin pass:"$CERT_PASSWORD" -nokeys \
+            | /usr/bin/openssl x509 -noout -fingerprint -sha1 | cut -d= -f2 | tr -d : | tr 'A-F' 'a-f')
           rm -f "$P12"
+          echo "SIGNING_CERT_SHA1=$SHA1" >> "$GITHUB_ENV"
           # Self-signed, so it is listed as untrusted; codesign still signs with it.
-          security find-identity -p codesigning build.keychain | grep -i "$SIGNING_CERT_SHA1"
+          security find-identity -p codesigning build.keychain | grep -i "$SHA1"
 
       - name: Build the app and DMG
         run: |
