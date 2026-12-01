@@ -87,12 +87,23 @@ pub struct CaptureSink {
     visualizer: AudioVisualiser,
     on_levels: LevelCallback,
     on_audio: AudioFrameCallback,
-    /// Signalled on the first chunk: the device is delivering audio. Silence
-    /// counts; readiness is not speech.
+    /// Signalled once the device delivers real input: the first chunk that is
+    /// not digital silence, or [`READY_FALLBACK_FRAMES`] of it. Readiness is
+    /// not speech; room noise counts. A Bluetooth headset sends exact zeros
+    /// while it switches to its microphone profile (0.3–0.45 s measured on
+    /// AirPods Pro), and signalling on those let the overlay say "speak" while
+    /// the first words were still being lost.
     ready: Option<mpsc::Sender<()>>,
+    /// Frames received while `ready` was still pending, all digital silence.
+    frames_before_ready: usize,
     samples: Vec<f32>,
+    got_audio: bool,
     heard_sound: bool,
 }
+
+/// Digital silence after which readiness is signalled anyway (1.5 s at
+/// 16 kHz), so a muted or dead microphone still leaves the arming state.
+const READY_FALLBACK_FRAMES: usize = constants::WHISPER_SAMPLE_RATE as usize * 3 / 2;
 
 /// Spectrum window at 16 kHz: 32 ms, near the overlay's ~30 Hz refresh.
 const VISUALIZER_WINDOW: usize = 512;
@@ -126,7 +137,9 @@ impl CaptureSink {
             on_levels,
             on_audio,
             ready: Some(ready),
+            frames_before_ready: 0,
             samples: Vec::new(),
+            got_audio: false,
             heard_sound: false,
         }
     }
@@ -157,8 +170,7 @@ impl CaptureSink {
         }
         CapturedAudio {
             samples: self.samples,
-            // `ready` is spent on the first chunk, so `None` means audio came.
-            input_silent: self.ready.is_none() && !self.heard_sound,
+            input_silent: self.got_audio && !self.heard_sound,
             vad: self.vad,
         }
     }
@@ -171,11 +183,31 @@ impl CaptureSink {
 
 impl Sink for CaptureSink {
     fn process_chunk(&mut self, chunk: AudioChunk<'_>) {
-        if let Some(ready) = self.ready.take() {
-            let _ = ready.send(());
-        }
-        if !self.heard_sound && !chunk.is_digital_silence() {
+        self.got_audio = true;
+        let silent = chunk.is_digital_silence();
+        if !self.heard_sound && !silent {
             self.heard_sound = true;
+        }
+        if self.ready.is_some() {
+            if silent {
+                self.frames_before_ready += chunk.valid_frames;
+            }
+            if !silent || self.frames_before_ready >= READY_FALLBACK_FRAMES {
+                if self.frames_before_ready > 0 {
+                    log::debug!(
+                        "microphone sent {} ms of digital silence before {}",
+                        self.frames_before_ready * 1000 / constants::WHISPER_SAMPLE_RATE as usize,
+                        if silent {
+                            "the ready fallback"
+                        } else {
+                            "real input"
+                        }
+                    );
+                }
+                if let Some(ready) = self.ready.take() {
+                    let _ = ready.send(());
+                }
+            }
         }
 
         // Mono by construction: the recorder mixes down or picks one channel.

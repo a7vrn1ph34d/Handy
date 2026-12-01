@@ -84,16 +84,38 @@ fn chunk(samples: &[f32], valid_frames: usize) -> AudioChunk<'_> {
 }
 
 #[test]
-fn readiness_fires_once_on_the_first_chunk() {
+fn readiness_fires_once_on_the_first_chunk_with_real_input() {
     let mut h = harness(VadPolicy::Disabled);
     assert!(h.ready.try_recv().is_err());
 
+    // A Bluetooth headset switching profiles sends exact zeros first.
     h.sink.process_chunk(chunk(&[0.0; FRAME], FRAME));
     h.sink.process_chunk(chunk(&[0.0; FRAME], FRAME));
+    assert!(h.ready.try_recv().is_err(), "digital silence is not ready");
+
+    // Room noise is enough; readiness is not speech.
+    h.sink.process_chunk(chunk(&[0.001, 0.0, 0.0, 0.0], FRAME));
+    h.sink.process_chunk(chunk(&[0.5; FRAME], FRAME));
 
     assert!(h.ready.try_recv().is_ok());
-    // The sender is gone after the first chunk, so a second signal can't come.
+    // The sender is gone after it fired, so a second signal can't come.
     assert_eq!(h.ready.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+}
+
+#[test]
+fn readiness_falls_back_after_long_digital_silence() {
+    let mut h = harness(VadPolicy::Disabled);
+    let zeros = [0.0; FRAME];
+    let needed = super::READY_FALLBACK_FRAMES / FRAME;
+    for _ in 0..needed - 1 {
+        h.sink.process_chunk(chunk(&zeros, FRAME));
+    }
+    assert!(h.ready.try_recv().is_err());
+
+    // A muted microphone must still leave the arming state.
+    h.sink.process_chunk(chunk(&zeros, FRAME));
+    assert!(h.ready.try_recv().is_ok());
+    assert!(h.sink.finish().input_silent);
 }
 
 #[test]

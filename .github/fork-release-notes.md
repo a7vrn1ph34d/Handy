@@ -7,6 +7,7 @@
 - Settings → General → Transcription: choose Local or Online. Online uses the API key set for that provider under Post-Processing (enter it once). / 设置 → 通用 → 转写：选择本地或在线。在线模式使用后处理里对应服务商的 API Key，只需填一次。
 - Chinese output gets punctuation and full-width marks. / 中文结果带标点，并使用全角标点。
 - Mute-while-recording no longer stalls stopping a recording under heavy load. / 修复负载高时“录音时静音”导致结束录音卡住的问题。
+- With a Bluetooth headset (e.g. AirPods), the recording indicator turns on only once the microphone really delivers sound, so the first words are no longer lost while the headset switches to its microphone. / 使用蓝牙耳机（如 AirPods）时，等麦克风真正有声音才亮起录音提示，不再在耳机切换麦克风的那半秒里吞掉开头的字。
 - Update checks are off: this build would otherwise be replaced by the official release. / 已关闭自动更新，否则会被官方版本覆盖。
 
 ## Install / 安装
