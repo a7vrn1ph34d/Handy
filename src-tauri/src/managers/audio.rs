@@ -102,12 +102,48 @@ fn set_mute(mute: bool) {
 
     #[cfg(target_os = "macos")]
     {
-        use std::process::Command;
         let script = format!(
             "set volume output muted {}",
             if mute { "true" } else { "false" }
         );
-        let _ = Command::new("osascript").args(["-e", &script]).output();
+        let _ = run_osascript(&script);
+    }
+}
+
+/// Longest wait for one `osascript` call. It normally takes ~0.2 s, but under
+/// heavy load one call was seen to hang for ~24 s; `apply_mute` holds the mute
+/// lock while it runs, so stopping the recording hung with it.
+#[cfg(target_os = "macos")]
+const OSASCRIPT_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Runs one AppleScript line, giving up (and killing the process) after
+/// `OSASCRIPT_TIMEOUT`. std has no wait-with-timeout on a child process and
+/// there is no exit event to block on without an extra thread per call, so
+/// this polls `try_wait` every 20 ms; the wait is bounded at 2 s and the
+/// normal case ends within ~10 polls.
+#[cfg(target_os = "macos")]
+fn run_osascript(script: &str) -> Option<std::process::Output> {
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new("osascript")
+        .args(["-e", script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + OSASCRIPT_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                warn!("osascript did not finish within {OSASCRIPT_TIMEOUT:?}; skipped: {script}");
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
     }
 }
 
@@ -200,12 +236,7 @@ fn get_mute() -> Option<bool> {
 
 #[cfg(target_os = "macos")]
 fn get_mute() -> Option<bool> {
-    use std::process::Command;
-
-    let out = Command::new("osascript")
-        .args(["-e", "output muted of (get volume settings)"])
-        .output()
-        .ok()?;
+    let out = run_osascript("output muted of (get volume settings)")?;
     if !out.status.success() {
         return None;
     }
@@ -1360,6 +1391,17 @@ impl AudioRecordingManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn osascript_answers_and_hung_calls_are_cut_off() {
+        let out = run_osascript("return 1 + 1").expect("osascript runs");
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "2");
+
+        let started = Instant::now();
+        assert!(run_osascript("delay 10").is_none());
+        assert!(started.elapsed() < OSASCRIPT_TIMEOUT + Duration::from_secs(1));
+    }
 
     /// A recorder error, without touching a device: the request is rejected
     /// before one is opened.
