@@ -20,7 +20,12 @@ name: "Fork release (macOS)"
 # Microphone grants to it, so a new certificate makes every user grant them
 # again.
 
+# Runs on every push to the fork's branch (local builds are for trying
+# things; releases always come from here) and by hand.
 on:
+  push:
+    branches: [feat/online-stt]
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
     inputs:
       draft:
@@ -39,6 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.release.outputs.build }}
     steps:
       - uses: actions/checkout@v5
 
@@ -49,22 +55,34 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Create the release (if missing)
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-          DRAFT: ${{ inputs.draft }}
+          # Pushes have no inputs: always a draft, published by hand after checking.
+          DRAFT: ${{ github.event_name == 'push' && 'true' || inputs.draft }}
         run: |
           TAG="v$VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG exists; assets will be replaced."
+            # Never replace the assets of a published release: a push that
+            # did not bump the version builds nothing.
+            if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = "true" ]; then
+              echo "Draft $TAG exists; assets will be replaced."
+              echo "build=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$TAG is already published; bump the version to release again. Skipping the build."
+              echo "build=false" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
           FLAGS=(--prerelease --target "$GITHUB_SHA" --title "$TAG" --notes-file .github/fork-release-notes.md)
           if [ "$DRAFT" = "true" ]; then FLAGS+=(--draft); fi
           gh release create "$TAG" "${FLAGS[@]}"
 
   build-macos:
     needs: create-release
+    if: needs.create-release.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
