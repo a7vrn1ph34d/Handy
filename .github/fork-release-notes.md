@@ -1,0 +1,19 @@
+**Unofficial build.** A fork of [Handy](https://github.com/cjpais/Handy) that can transcribe with an online API (Groq, OpenAI or any OpenAI-compatible endpoint) instead of the local model. Not made or supported by the Handy author.
+
+**非官方版本。** 基于 [Handy](https://github.com/cjpais/Handy) 的分叉，可选用在线接口（Groq、OpenAI 或任意 OpenAI 兼容地址）转写，不必用本地模型。与 Handy 原作者无关，原作者不提供支持。
+
+## What's different / 与官方版的区别
+
+- Settings → General → Transcription: choose Local or Online. Online uses the API key set for that provider under Post-Processing (enter it once). / 设置 → 通用 → 转写：选择本地或在线。在线模式使用后处理里对应服务商的 API Key，只需填一次。
+- Chinese output gets punctuation and full-width marks. / 中文结果带标点，并使用全角标点。
+- Mute-while-recording no longer stalls stopping a recording under heavy load. / 修复负载高时“录音时静音”导致结束录音卡住的问题。
+- Update checks are off: this build would otherwise be replaced by the official release. / 已关闭自动更新，否则会被官方版本覆盖。
+
+## Install / 安装
+
+1. Download the DMG for your Mac: `aarch64` for Apple silicon (M1 and later), `x64` for Intel. / 按芯片下载：Apple 芯片（M1 及之后）选 `aarch64`，Intel 选 `x64`。
+2. Drag Handy into Applications. It replaces an installed official Handy and keeps its settings and history. / 把 Handy 拖进“应用程序”。会替换已安装的官方 Handy，原有设置和历史保留。
+3. The app is not notarized by Apple. On first launch macOS blocks it: open System Settings → Privacy & Security and click "Open Anyway". / 本应用未经 Apple 公证，首次打开会被拦下：到“系统设置 → 隐私与安全性”点“仍要打开”。
+4. Grant Microphone and Accessibility when asked. If you used the official Handy, first remove its old entry under Accessibility, then allow again. / 按提示授权麦克风和辅助功能。用过官方 Handy 的，先在“辅助功能”里删掉旧条目，再重新允许。
+
+Online transcription sends your recordings to the provider you choose. / 在线转写会把录音发送给所选的服务商。

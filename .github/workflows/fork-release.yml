@@ -1,0 +1,128 @@
+name: "Fork release (macOS)"
+
+# Fork-only workflow (not upstream). Builds the macOS app and DMG on GitHub's
+# runners, signs them with the fork's self-signed code-signing certificate
+# (there is no Apple Developer account, so no notarization), and attaches the
+# DMGs to a GitHub release named after the version in tauri.conf.json.
+#
+# Kept separate from upstream's release.yml/build.yml so rebasing onto
+# upstream never conflicts here. Those expect a Developer ID certificate,
+# notarization credentials, Windows trusted signing and the updater key.
+#
+# Secrets:
+#   FORK_SIGNING_CERTIFICATE           base64 of a .p12 holding the
+#                                      "Voice Input Self-Signed" identity
+#   FORK_SIGNING_CERTIFICATE_PASSWORD  the .p12's password
+#
+# The same certificate must sign every release: macOS ties Accessibility and
+# Microphone grants to it, so a new certificate makes every user grant them
+# again.
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "Create the release as a draft (publish it by hand after checking)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  SIGNING_IDENTITY: "Voice Input Self-Signed"
+  # SHA-1 of that certificate; the build fails if anything else signed it.
+  SIGNING_CERT_SHA1: "a924cfbf9b16a149316fe8c2ece5f0970391e4fd"
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the version from tauri.conf.json
+        id: version
+        run: |
+          VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Create the release (if missing)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists; assets will be replaced."
+            exit 0
+          fi
+          FLAGS=(--prerelease --target "$GITHUB_SHA" --title "$TAG" --notes-file .github/fork-release-notes.md)
+          if [ "$DRAFT" = "true" ]; then FLAGS+=(--draft); fi
+          gh release create "$TAG" "${FLAGS[@]}"
+
+  build-macos:
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Apple silicon. macOS 26 runner for the Apple Intelligence SDK, as upstream.
+          - platform: macos-26
+            target: aarch64-apple-darwin
+          # Intel Macs, cross-compiled as upstream does.
+          - platform: macos-latest
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Install frontend dependencies
+        run: bun install
+
+      - name: Import the signing certificate
+        env:
+          CERT_P12: ${{ secrets.FORK_SIGNING_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.FORK_SIGNING_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          P12="$RUNNER_TEMP/signing.p12"
+          echo "$CERT_P12" | base64 --decode > "$P12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security list-keychains -d user -s build.keychain $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security set-keychain-settings -t 3600 -u build.keychain
+          security import "$P12" -k build.keychain -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
+          rm -f "$P12"
+          # Self-signed, so it is listed as untrusted; codesign still signs with it.
+          security find-identity -p codesigning build.keychain | grep -i "$SIGNING_CERT_SHA1"
+
+      - name: Build the app and DMG
+        run: |
+          bun run tauri build --target ${{ matrix.target }} --bundles app,dmg \
+            --config "{\"bundle\":{\"createUpdaterArtifacts\":false,\"macOS\":{\"signingIdentity\":\"$SIGNING_IDENTITY\"}}}"
+
+      - name: Check the signature
+        run: |
+          set -euo pipefail
+          APP="src-tauri/target/${{ matrix.target }}/release/bundle/macos/Handy.app"
+          codesign --verify --deep --strict "$APP"
+          codesign -d -r- "$APP" 2>&1 | tee /dev/stderr | grep -q "certificate leaf = H\"$SIGNING_CERT_SHA1\""
+
+      - name: Attach the DMG to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.create-release.outputs.version }}
+        run: |
+          gh release upload "v$VERSION" src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg --clobber
