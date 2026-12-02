@@ -491,7 +491,8 @@
         "output": "输出",
         "transcription": "转录",
         "history": "历史",
-        "experimental": "实验性"
+        "experimental": "实验性",
+        "vocabulary": "词表与纠错"
       },
       "experimentalToggle": {
         "label": "实验性功能",
@@ -736,7 +737,13 @@
       "showMore": "显示更多",
       "showLess": "收起",
       "dropTitle": "拖放到此处进行转录",
-      "dropDescription": "它会出现在历史记录中。"
+      "dropDescription": "它会出现在历史记录中。",
+      "correct": "改正这条识别结果",
+      "saveCorrection": "保存",
+      "cancelCorrection": "取消",
+      "correctionHint": "改成你实际说的话，Handy 会从中学习识别错的词。",
+      "correctionError": "保存改正失败。",
+      "originalText": "原识别：{{text}}"
     },
     "debug": {
       "title": "调试",
@@ -919,6 +926,26 @@
           "description": "OpenAI Whisper 自动语音识别模型的高性能推理",
           "details": "Handy 使用 ggml 进行快速的本地语音转文字处理。感谢 Georgi Gerganov 和贡献者们的出色工作。"
         }
+      }
+    },
+    "vocabulary": {
+      "error": "更新建议失败。",
+      "suggestions": {
+        "title": "从改正中学到的",
+        "description": "从你在历史里改正过的记录中找出的识别错误。可以加为替换规则（每次识别后自动改正），或加入自定义词表（识别时提示模型）。",
+        "empty": "还没有建议。在历史里改正识别结果后，识别错的词会出现在这里。",
+        "count": "×{{count}}",
+        "addRule": "替换",
+        "addWord": "加入词表",
+        "dismiss": "忽略"
+      },
+      "rules": {
+        "title": "替换规则",
+        "description": "每次识别后、粘贴和保存之前自动套用。",
+        "fromPlaceholder": "识别成",
+        "toPlaceholder": "替换为",
+        "add": "添加",
+        "remove": "删除规则"
       }
     }
   },

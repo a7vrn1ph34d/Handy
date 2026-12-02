@@ -491,7 +491,8 @@
         "output": "Kimenet",
         "transcription": "Átírás",
         "history": "Előzmények",
-        "experimental": "Kísérleti"
+        "experimental": "Kísérleti",
+        "vocabulary": "Vocabulary & Corrections"
       },
       "experimentalToggle": {
         "label": "Kísérleti funkciók",
@@ -736,7 +737,13 @@
       "showMore": "Több megjelenítése",
       "showLess": "Kevesebb megjelenítése",
       "dropTitle": "Engedd el az átíráshoz",
-      "dropDescription": "Megjelenik az Előzményekben."
+      "dropDescription": "Megjelenik az Előzményekben.",
+      "correct": "Correct this transcription",
+      "saveCorrection": "Save",
+      "cancelCorrection": "Cancel",
+      "correctionHint": "Type what you really said; Handy learns the misheard words.",
+      "correctionError": "Failed to save the correction.",
+      "originalText": "Recognized: {{text}}"
     },
     "debug": {
       "title": "Hibakeresés",
@@ -919,6 +926,26 @@
           "description": "Nagy teljesítményű tenzorkönyvtár gépi tanulási modellek eszközön történő futtatásához",
           "details": "A Handy helyi beszédfelismerése a transcribe.cpp-re és a ggml-re épül. Köszönet Georgi Gerganov és a közreműködők csodálatos munkájáért."
         }
+      }
+    },
+    "vocabulary": {
+      "error": "Failed to update the suggestion.",
+      "suggestions": {
+        "title": "Learned From Corrections",
+        "description": "Words Handy got wrong, found in the transcriptions you corrected in History. Add one as a replacement rule (fixed after each transcription) or as a custom word (a hint for recognition).",
+        "empty": "No suggestions yet. Correct transcriptions in History and the misheard words show up here.",
+        "count": "×{{count}}",
+        "addRule": "Replace",
+        "addWord": "Add word",
+        "dismiss": "Ignore"
+      },
+      "rules": {
+        "title": "Replacement Rules",
+        "description": "Applied to every transcription before it is pasted and saved.",
+        "fromPlaceholder": "Recognized as",
+        "toPlaceholder": "Replace with",
+        "add": "Add",
+        "remove": "Remove rule"
       }
     }
   },

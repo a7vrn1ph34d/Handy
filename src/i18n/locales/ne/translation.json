@@ -491,7 +491,8 @@
         "output": "आउटपुट",
         "transcription": "ट्रान्सक्रिप्सन",
         "history": "हिस्ट्री",
-        "experimental": "प्रयोगात्मक"
+        "experimental": "प्रयोगात्मक",
+        "vocabulary": "Vocabulary & Corrections"
       },
       "experimentalToggle": {
         "label": "प्रयोगात्मक सुविधाहरू",
@@ -736,7 +737,13 @@
       "showMore": "थप देखाउनुहोस्",
       "showLess": "कम देखाउनुहोस्",
       "dropTitle": "ट्रान्सक्राइब गर्न छोड्नुहोस्",
-      "dropDescription": "यो इतिहासमा देखिनेछ।"
+      "dropDescription": "यो इतिहासमा देखिनेछ।",
+      "correct": "Correct this transcription",
+      "saveCorrection": "Save",
+      "cancelCorrection": "Cancel",
+      "correctionHint": "Type what you really said; Handy learns the misheard words.",
+      "correctionError": "Failed to save the correction.",
+      "originalText": "Recognized: {{text}}"
     },
     "debug": {
       "title": "डिबग",
@@ -919,6 +926,26 @@
           "description": "अन-डिभाइस मेसिन लर्निङ अनुमानका लागि उच्च-प्रदर्शन टेन्सर लाइब्रेरी",
           "details": "Handy को स्थानीय स्पिच-टु-टेक्स्ट transcribe.cpp र ggml मा आधारित छ। Georgi Gerganov र योगदानकर्ताहरूको उत्कृष्ट कामका लागि धन्यवाद।"
         }
+      }
+    },
+    "vocabulary": {
+      "error": "Failed to update the suggestion.",
+      "suggestions": {
+        "title": "Learned From Corrections",
+        "description": "Words Handy got wrong, found in the transcriptions you corrected in History. Add one as a replacement rule (fixed after each transcription) or as a custom word (a hint for recognition).",
+        "empty": "No suggestions yet. Correct transcriptions in History and the misheard words show up here.",
+        "count": "×{{count}}",
+        "addRule": "Replace",
+        "addWord": "Add word",
+        "dismiss": "Ignore"
+      },
+      "rules": {
+        "title": "Replacement Rules",
+        "description": "Applied to every transcription before it is pasted and saved.",
+        "fromPlaceholder": "Recognized as",
+        "toPlaceholder": "Replace with",
+        "add": "Add",
+        "remove": "Remove rule"
       }
     }
   },

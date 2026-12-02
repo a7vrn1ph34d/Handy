@@ -491,7 +491,8 @@
         "output": "Keluaran",
         "transcription": "Transkripsi",
         "history": "Riwayat",
-        "experimental": "Eksperimental"
+        "experimental": "Eksperimental",
+        "vocabulary": "Vocabulary & Corrections"
       },
       "experimentalToggle": {
         "label": "Fitur Eksperimental",
@@ -736,7 +737,13 @@
       "showMore": "Tampilkan lebih banyak",
       "showLess": "Tampilkan lebih sedikit",
       "dropTitle": "Lepaskan untuk mentranskripsi",
-      "dropDescription": "Akan muncul di Riwayat."
+      "dropDescription": "Akan muncul di Riwayat.",
+      "correct": "Correct this transcription",
+      "saveCorrection": "Save",
+      "cancelCorrection": "Cancel",
+      "correctionHint": "Type what you really said; Handy learns the misheard words.",
+      "correctionError": "Failed to save the correction.",
+      "originalText": "Recognized: {{text}}"
     },
     "debug": {
       "title": "Debug",
@@ -919,6 +926,26 @@
           "description": "Pustaka tensor berkinerja tinggi untuk inferensi pembelajaran mesin di perangkat",
           "details": "Fitur ucapan-ke-teks lokal Handy dibangun menggunakan transcribe.cpp dan ggml. Terima kasih kepada Georgi Gerganov dan para kontributor atas karya luar biasa mereka."
         }
+      }
+    },
+    "vocabulary": {
+      "error": "Failed to update the suggestion.",
+      "suggestions": {
+        "title": "Learned From Corrections",
+        "description": "Words Handy got wrong, found in the transcriptions you corrected in History. Add one as a replacement rule (fixed after each transcription) or as a custom word (a hint for recognition).",
+        "empty": "No suggestions yet. Correct transcriptions in History and the misheard words show up here.",
+        "count": "×{{count}}",
+        "addRule": "Replace",
+        "addWord": "Add word",
+        "dismiss": "Ignore"
+      },
+      "rules": {
+        "title": "Replacement Rules",
+        "description": "Applied to every transcription before it is pasted and saved.",
+        "fromPlaceholder": "Recognized as",
+        "toPlaceholder": "Replace with",
+        "add": "Add",
+        "remove": "Remove rule"
       }
     }
   },

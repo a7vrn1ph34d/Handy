@@ -491,7 +491,8 @@
         "output": "Ausgabe",
         "transcription": "Transkription",
         "history": "Verlauf",
-        "experimental": "Experimentell"
+        "experimental": "Experimentell",
+        "vocabulary": "Vocabulary & Corrections"
       },
       "experimentalToggle": {
         "label": "Experimentelle Funktionen",
@@ -736,7 +737,13 @@
       "showMore": "Mehr anzeigen",
       "showLess": "Weniger anzeigen",
       "dropTitle": "Zum Transkribieren ablegen",
-      "dropDescription": "Es erscheint im Verlauf."
+      "dropDescription": "Es erscheint im Verlauf.",
+      "correct": "Correct this transcription",
+      "saveCorrection": "Save",
+      "cancelCorrection": "Cancel",
+      "correctionHint": "Type what you really said; Handy learns the misheard words.",
+      "correctionError": "Failed to save the correction.",
+      "originalText": "Recognized: {{text}}"
     },
     "debug": {
       "title": "Debug",
@@ -919,6 +926,26 @@
           "description": "Hochleistungs-Inferenz des Whisper-Spracherkennungsmodells von OpenAI",
           "details": "Handy verwendet ggml für schnelle, lokale Sprach-zu-Text-Verarbeitung. Dank an Georgi Gerganov und die Mitwirkenden für ihre großartige Arbeit."
         }
+      }
+    },
+    "vocabulary": {
+      "error": "Failed to update the suggestion.",
+      "suggestions": {
+        "title": "Learned From Corrections",
+        "description": "Words Handy got wrong, found in the transcriptions you corrected in History. Add one as a replacement rule (fixed after each transcription) or as a custom word (a hint for recognition).",
+        "empty": "No suggestions yet. Correct transcriptions in History and the misheard words show up here.",
+        "count": "×{{count}}",
+        "addRule": "Replace",
+        "addWord": "Add word",
+        "dismiss": "Ignore"
+      },
+      "rules": {
+        "title": "Replacement Rules",
+        "description": "Applied to every transcription before it is pasted and saved.",
+        "fromPlaceholder": "Recognized as",
+        "toPlaceholder": "Replace with",
+        "add": "Add",
+        "remove": "Remove rule"
       }
     }
   },

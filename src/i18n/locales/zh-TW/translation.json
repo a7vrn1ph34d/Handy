@@ -491,7 +491,8 @@
         "output": "輸出",
         "transcription": "轉錄",
         "history": "歷史",
-        "experimental": "實驗性"
+        "experimental": "實驗性",
+        "vocabulary": "詞表與糾錯"
       },
       "experimentalToggle": {
         "label": "實驗性功能",
@@ -736,7 +737,13 @@
       "showMore": "顯示更多",
       "showLess": "收合",
       "dropTitle": "拖放到此處進行轉錄",
-      "dropDescription": "它會出現在歷史記錄中。"
+      "dropDescription": "它會出現在歷史記錄中。",
+      "correct": "改正這條辨識結果",
+      "saveCorrection": "儲存",
+      "cancelCorrection": "取消",
+      "correctionHint": "改成你實際說的話，Handy 會從中學習辨識錯的詞。",
+      "correctionError": "儲存改正失敗。",
+      "originalText": "原辨識：{{text}}"
     },
     "debug": {
       "title": "偵錯",
@@ -919,6 +926,26 @@
           "description": "針對 OpenAI Whisper 自動語音辨識模型的高效能推理引擎",
           "details": "Handy 使用 ggml 進行快速的本機語音轉文字處理。感謝 Georgi Gerganov 和貢獻者們的傑出工作"
         }
+      }
+    },
+    "vocabulary": {
+      "error": "更新建議失敗。",
+      "suggestions": {
+        "title": "從改正中學到的",
+        "description": "從你在歷史裡改正過的記錄中找出的辨識錯誤。可以加為替換規則（每次辨識後自動改正），或加入自訂詞表（辨識時提示模型）。",
+        "empty": "還沒有建議。在歷史裡改正辨識結果後，辨識錯的詞會出現在這裡。",
+        "count": "×{{count}}",
+        "addRule": "替換",
+        "addWord": "加入詞表",
+        "dismiss": "忽略"
+      },
+      "rules": {
+        "title": "替換規則",
+        "description": "每次辨識後、貼上和儲存之前自動套用。",
+        "fromPlaceholder": "辨識成",
+        "toPlaceholder": "替換為",
+        "add": "新增",
+        "remove": "刪除規則"
       }
     }
   },

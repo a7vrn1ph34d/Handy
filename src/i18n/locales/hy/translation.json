@@ -491,7 +491,8 @@
         "output": "Արդյունք",
         "transcription": "Տառադարձում",
         "history": "Պատմություն",
-        "experimental": "Փորձարարական"
+        "experimental": "Փորձարարական",
+        "vocabulary": "Vocabulary & Corrections"
       },
       "experimentalToggle": {
         "label": "Փորձարարական հնարավորություններ",
@@ -736,7 +737,13 @@
       "showMore": "Ցույց տալ ավելին",
       "showLess": "Ցույց տալ ավելի քիչ",
       "dropTitle": "Բաց թողեք՝ տառադարձելու համար",
-      "dropDescription": "Այն կհայտնվի Պատմությունում։"
+      "dropDescription": "Այն կհայտնվի Պատմությունում։",
+      "correct": "Correct this transcription",
+      "saveCorrection": "Save",
+      "cancelCorrection": "Cancel",
+      "correctionHint": "Type what you really said; Handy learns the misheard words.",
+      "correctionError": "Failed to save the correction.",
+      "originalText": "Recognized: {{text}}"
     },
     "debug": {
       "title": "Վրիպազերծում",
@@ -919,6 +926,26 @@
           "description": "Բարձր արտադրողականությամբ թենզորային գրադարան՝ սարքի վրա մեքենայական ուսուցման արտածման համար",
           "details": "Handy-ի տեղային խոսքից տեքստ փոխակերպումը կառուցված է transcribe.cpp-ի և ggml-ի վրա։ Շնորհակալություն Գեորգի Գերգանովին և մշակման մասնակիցներին՝ հրաշալի աշխատանքի համար։"
         }
+      }
+    },
+    "vocabulary": {
+      "error": "Failed to update the suggestion.",
+      "suggestions": {
+        "title": "Learned From Corrections",
+        "description": "Words Handy got wrong, found in the transcriptions you corrected in History. Add one as a replacement rule (fixed after each transcription) or as a custom word (a hint for recognition).",
+        "empty": "No suggestions yet. Correct transcriptions in History and the misheard words show up here.",
+        "count": "×{{count}}",
+        "addRule": "Replace",
+        "addWord": "Add word",
+        "dismiss": "Ignore"
+      },
+      "rules": {
+        "title": "Replacement Rules",
+        "description": "Applied to every transcription before it is pasted and saved.",
+        "fromPlaceholder": "Recognized as",
+        "toPlaceholder": "Replace with",
+        "add": "Add",
+        "remove": "Remove rule"
       }
     }
   },

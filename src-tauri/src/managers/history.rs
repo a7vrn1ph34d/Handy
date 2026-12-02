@@ -37,12 +37,18 @@ static MIGRATIONS: &[M] = &[
 
 /// Nullable columns added outside [`MIGRATIONS`]; see
 /// [`HistoryManager::apply_migrations`].
-const ADDED_COLUMNS: &[&str] = &["source_name", "language", "language_source"];
+// `corrected_text` (fork): what the user says was really said.
+const ADDED_COLUMNS: &[&str] = &[
+    "source_name",
+    "language",
+    "language_source",
+    "corrected_text",
+];
 
 /// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
-    language_source";
+    language_source, corrected_text";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct PaginatedHistory {
@@ -81,6 +87,9 @@ pub struct HistoryEntry {
     pub language: Option<String>,
     /// How that language was chosen; `None` before it was recorded.
     pub language_source: Option<LanguageSource>,
+    /// Fork: the user's correction of the text, i.e. what was really said;
+    /// `None` until corrected.
+    pub corrected_text: Option<String>,
 }
 
 pub struct HistoryManager {
@@ -183,6 +192,18 @@ impl HistoryManager {
             }
         }
 
+        // Fork: correction pairs the user turned into a rule or word, or
+        // dismissed, so they are no longer suggested. Also not a migration.
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS correction_decisions (
+                wrong TEXT NOT NULL,
+                right TEXT NOT NULL,
+                decision TEXT NOT NULL,
+                PRIMARY KEY (wrong, right)
+            )",
+            [],
+        )?;
+
         Ok(())
     }
 
@@ -272,6 +293,7 @@ impl HistoryManager {
                 .get::<_, Option<String>>("language_source")?
                 .as_deref()
                 .and_then(LanguageSource::parse),
+            corrected_text: row.get("corrected_text")?,
         })
     }
 
@@ -304,6 +326,7 @@ impl HistoryManager {
             source_name: None,
             language,
             language_source,
+            corrected_text: None,
         })?;
 
         self.cleanup_old_entries()?;
@@ -328,6 +351,7 @@ impl HistoryManager {
             source_name: Some(source_name),
             language: None,
             language_source: None,
+            corrected_text: None,
         })
     }
 
@@ -430,6 +454,74 @@ impl HistoryManager {
         }
 
         Ok(entry)
+    }
+
+    /// Fork: stores the user's correction of an entry (what was really
+    /// said). An empty or unchanged text clears it.
+    pub fn save_correction(&self, id: i64, text: &str) -> Result<HistoryEntry> {
+        let conn = self.get_connection()?;
+        let current = conn.query_row(
+            &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
+            params![id],
+            Self::map_history_entry,
+        )?;
+        let shown = current
+            .post_processed_text
+            .as_deref()
+            .unwrap_or(&current.transcription_text);
+        let text = text.trim();
+        let corrected = (!text.is_empty() && text != shown.trim()).then_some(text);
+        conn.execute(
+            "UPDATE transcription_history SET corrected_text = ?1 WHERE id = ?2",
+            params![corrected, id],
+        )?;
+        let entry = conn.query_row(
+            &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
+            params![id],
+            Self::map_history_entry,
+        )?;
+        debug!("Saved correction for history entry {}", id);
+        if let Err(e) = (HistoryUpdatePayload::Updated {
+            entry: entry.clone(),
+        })
+        .emit(&self.app_handle)
+        {
+            error!("Failed to emit history-updated event: {}", e);
+        }
+        Ok(entry)
+    }
+
+    /// Fork: misrecognitions found in every corrected entry, most frequent
+    /// first, minus those already decided on.
+    pub fn correction_suggestions(&self) -> Result<Vec<crate::corrections::CorrectionSuggestion>> {
+        let conn = self.get_connection()?;
+        let mut stmt = conn.prepare(
+            "SELECT COALESCE(post_processed_text, transcription_text), corrected_text
+             FROM transcription_history WHERE corrected_text IS NOT NULL",
+        )?;
+        let texts: Vec<(String, String)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut stmt = conn.prepare("SELECT wrong, right FROM correction_decisions")?;
+        let decided: std::collections::HashSet<(String, String)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(crate::corrections::suggestions(
+            texts.iter().map(|(a, b)| (a.as_str(), b.as_str())),
+            &decided,
+        ))
+    }
+
+    /// Fork: records what the user did with a suggestion ("rule", "word" or
+    /// "dismissed"), so it is not suggested again.
+    pub fn decide_correction(&self, wrong: &str, right: &str, decision: &str) -> Result<()> {
+        let conn = self.get_connection()?;
+        conn.execute(
+            "INSERT INTO correction_decisions (wrong, right, decision) VALUES (?1, ?2, ?3)
+             ON CONFLICT (wrong, right) DO UPDATE SET decision = excluded.decision",
+            params![wrong, right, decision],
+        )?;
+        Ok(())
     }
 
     pub fn cleanup_old_entries(&self) -> Result<()> {
@@ -813,7 +905,8 @@ mod tests {
                 post_process_requested BOOLEAN NOT NULL DEFAULT 0,
                 source_name TEXT,
                 language TEXT,
-                language_source TEXT
+                language_source TEXT,
+                corrected_text TEXT
             );",
         )
         .expect("create transcription_history table");

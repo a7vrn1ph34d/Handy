@@ -46,7 +46,6 @@ export const RecordingSizeLimit: React.FC<RecordingSizeLimitProps> = ({
           disabled={isUpdating("recording_size_limit_gb")}
           className="w-20"
         />
-        {/* eslint-disable-next-line i18next/no-literal-string */}
         <span className="text-sm text-text">GB</span>
       </div>
     </SettingContainer>

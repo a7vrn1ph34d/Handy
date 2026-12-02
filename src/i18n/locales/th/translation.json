@@ -491,7 +491,8 @@
         "output": "เอาต์พุต",
         "transcription": "การถอดเสียง",
         "history": "ประวัติ",
-        "experimental": "ฟีเจอร์ทดลอง"
+        "experimental": "ฟีเจอร์ทดลอง",
+        "vocabulary": "Vocabulary & Corrections"
       },
       "experimentalToggle": {
         "label": "ฟีเจอร์ทดลอง",
@@ -736,7 +737,13 @@
       "showMore": "แสดงเพิ่มเติม",
       "showLess": "แสดงน้อยลง",
       "dropTitle": "วางเพื่อถอดเสียง",
-      "dropDescription": "รายการจะแสดงในประวัติ"
+      "dropDescription": "รายการจะแสดงในประวัติ",
+      "correct": "Correct this transcription",
+      "saveCorrection": "Save",
+      "cancelCorrection": "Cancel",
+      "correctionHint": "Type what you really said; Handy learns the misheard words.",
+      "correctionError": "Failed to save the correction.",
+      "originalText": "Recognized: {{text}}"
     },
     "debug": {
       "title": "ดีบัก",
@@ -919,6 +926,26 @@
           "description": "ไลบรารีเทนเซอร์ประสิทธิภาพสูงสำหรับการประมวลผลแมชชีนเลิร์นนิงบนอุปกรณ์",
           "details": "ระบบแปลงเสียงเป็นข้อความบนเครื่องของ Handy พัฒนาขึ้นบน transcribe.cpp และ ggml ขอขอบคุณผลงานอันยอดเยี่ยมจาก Georgi Gerganov และผู้ร่วมพัฒนาทุกคน"
         }
+      }
+    },
+    "vocabulary": {
+      "error": "Failed to update the suggestion.",
+      "suggestions": {
+        "title": "Learned From Corrections",
+        "description": "Words Handy got wrong, found in the transcriptions you corrected in History. Add one as a replacement rule (fixed after each transcription) or as a custom word (a hint for recognition).",
+        "empty": "No suggestions yet. Correct transcriptions in History and the misheard words show up here.",
+        "count": "×{{count}}",
+        "addRule": "Replace",
+        "addWord": "Add word",
+        "dismiss": "Ignore"
+      },
+      "rules": {
+        "title": "Replacement Rules",
+        "description": "Applied to every transcription before it is pasted and saved.",
+        "fromPlaceholder": "Recognized as",
+        "toPlaceholder": "Replace with",
+        "add": "Add",
+        "remove": "Remove rule"
       }
     }
   },

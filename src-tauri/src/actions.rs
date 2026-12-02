@@ -872,6 +872,12 @@ impl ShortcutAction for TranscribeAction {
                             text: transcription,
                             language,
                         }) => {
+                            // Fork: the user's replacement rules, before the
+                            // text is saved, post-processed and pasted.
+                            let transcription = crate::corrections::apply_rules(
+                                &transcription,
+                                &get_settings(&ah).replacement_rules,
+                            );
                             debug!(
                                 "Transcription completed in {:?}: '{}'",
                                 transcription_time.elapsed(),

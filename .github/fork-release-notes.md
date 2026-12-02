@@ -13,6 +13,7 @@
 - Mute-while-recording no longer leaves a headset muted when the output device changes during a recording, and the stop sound now plays after the sound is back. / 录音中切换输出设备（如戴上 AirPods）不会再把耳机留在静音状态；结束提示音在恢复声音之后才播放。
 - The sound theme picker is under Settings → General → Sound (shown when audio feedback is on), and in online mode the status bar shows the online service instead of a local model. / 提示音主题移到“设置 → 通用 → 声音”（打开提示音后显示）；在线模式下底部状态栏显示所用的在线服务，不再显示本地模型。
 - With a Bluetooth headset, the start sound and the recording indicator now wait until the headset's sound output is ready too, so the first start sound after a pause is no longer lost. / 使用蓝牙耳机时，开始提示音和录音提示会等耳机的播放也准备好再出现，闲置一段时间后第一次录音的开始提示音不再丢失。
+- Correct transcriptions in History (pencil button); Handy learns the misheard words and suggests them under Settings → Advanced → Vocabulary & Corrections, as replacement rules or custom words. / 可在历史里改正识别结果（铅笔按钮），Handy 会找出识别错的词，在“设置 → 高级 → 词表与纠错”里建议加为替换规则或自定义词。
 - Update checks are off: this build would otherwise be replaced by the official release. / 已关闭自动更新，否则会被官方版本覆盖。
 
 ## Install / 安装

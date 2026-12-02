@@ -544,6 +544,9 @@ pub struct AppSettings {
     /// Total size of kept recordings, in GB, for `RecordingRetentionPeriod::SizeLimit`.
     #[serde(default = "default_recording_size_limit_gb")]
     pub recording_size_limit_gb: u32,
+    /// Fork: "wrong → right" replacements applied to every transcription.
+    #[serde(default)]
+    pub replacement_rules: Vec<crate::corrections::ReplacementRule>,
     #[serde(default)]
     pub paste_method: PasteMethod,
     #[serde(default)]
@@ -1118,6 +1121,7 @@ pub fn get_default_settings() -> AppSettings {
         history_limit: default_history_limit(),
         recording_retention_period: default_recording_retention_period(),
         recording_size_limit_gb: default_recording_size_limit_gb(),
+        replacement_rules: Vec::new(),
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
         auto_submit: default_auto_submit(),

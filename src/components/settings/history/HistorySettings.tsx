@@ -10,6 +10,7 @@ import { readFile } from "@tauri-apps/plugin-fs";
 import {
   Check,
   Copy,
+  Pencil,
   FileAudio,
   FilePlus,
   FolderOpen,
@@ -331,7 +332,11 @@ export const HistorySettings: React.FC = () => {
                 entry={entry}
                 job={jobs[entry.id]}
                 onToggleSaved={() => toggleSaved(entry.id)}
-                onCopyText={() => copyToClipboard(entry.transcription_text)}
+                onCopyText={() =>
+                  copyToClipboard(
+                    entry.corrected_text ?? entry.transcription_text,
+                  )
+                }
                 getAudioUrl={getAudioUrl}
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={commands.retryHistoryEntryTranscription}
@@ -404,6 +409,31 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const textRef = useRef<HTMLParagraphElement>(null);
+  // Fork: correcting the entry to what was really said.
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [savingCorrection, setSavingCorrection] = useState(false);
+  const producedText = entry.post_processed_text ?? entry.transcription_text;
+  const shownText = entry.corrected_text ?? entry.transcription_text;
+
+  const startEditing = () => {
+    setDraft(entry.corrected_text ?? producedText);
+    setEditing(true);
+  };
+
+  const saveCorrection = async () => {
+    setSavingCorrection(true);
+    try {
+      const result = await commands.saveHistoryCorrection(entry.id, draft);
+      if (result.status === "error") {
+        notify({ title: t("settings.history.correctionError") });
+        return;
+      }
+      setEditing(false);
+    } finally {
+      setSavingCorrection(false);
+    }
+  };
 
   // Queued or being transcribed in the background.
   const retrying = job !== undefined;
@@ -422,7 +452,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [folded, entry.transcription_text]);
+  }, [folded, shownText]);
 
   const handleLoadAudio = useCallback(
     () => getAudioUrl(entry.file_name),
@@ -492,6 +522,14 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             )}
           </IconButton>
           <IconButton
+            onClick={startEditing}
+            disabled={!hasTranscription || retrying || editing}
+            active={entry.corrected_text != null}
+            title={t("settings.history.correct")}
+          >
+            <Pencil width={16} height={16} />
+          </IconButton>
+          <IconButton
             onClick={onToggleSaved}
             active={entry.saved}
             title={
@@ -534,7 +572,42 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-col items-start gap-1 pb-2">
+      {editing && (
+        <div className="flex flex-col gap-2">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={Math.min(8, Math.max(2, Math.ceil(draft.length / 40)))}
+            autoFocus
+            className="w-full text-sm px-2 py-1.5 rounded-md border border-line bg-background text-text focus:outline-none focus:border-logo-primary"
+          />
+          <div className="flex items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={saveCorrection}
+              disabled={savingCorrection}
+            >
+              {t("settings.history.saveCorrection")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditing(false)}
+              disabled={savingCorrection}
+            >
+              {t("settings.history.cancelCorrection")}
+            </Button>
+            <span className="text-xs text-ink-3">
+              {t("settings.history.correctionHint")}
+            </span>
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`flex flex-col items-start gap-1 pb-2 ${editing ? "hidden" : ""}`}
+      >
         <p
           ref={textRef}
           className={`italic text-sm w-full ${
@@ -561,12 +634,17 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {retrying
             ? progressText
             : hasTranscription
-              ? entry.transcription_text
+              ? shownText
               : entry.source_name
                 ? // Cancelled, interrupted by a quit, or failed.
                   t("settings.history.notTranscribed")
                 : t("settings.history.transcriptionFailed")}
         </p>
+        {entry.corrected_text != null && !retrying && (
+          <p className="text-xs text-ink-3 whitespace-pre-wrap break-words w-full">
+            {t("settings.history.originalText", { text: producedText })}
+          </p>
+        )}
         {hasTranscription && !retrying && (expanded || overflows) && (
           <button
             type="button"

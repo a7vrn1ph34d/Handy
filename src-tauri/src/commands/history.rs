@@ -111,6 +111,64 @@ pub async fn update_history_limit(
     Ok(())
 }
 
+/// Fork: saves the user's correction of a history entry (what was really
+/// said); an empty or unchanged text clears it.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_history_correction(
+    history_manager: State<'_, Arc<HistoryManager>>,
+    id: i64,
+    text: String,
+) -> Result<HistoryEntry, String> {
+    history_manager
+        .save_correction(id, &text)
+        .map_err(|e| e.to_string())
+}
+
+/// Fork: misrecognitions learned from corrections, most frequent first.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_correction_suggestions(
+    history_manager: State<'_, Arc<HistoryManager>>,
+) -> Result<Vec<crate::corrections::CorrectionSuggestion>, String> {
+    history_manager
+        .correction_suggestions()
+        .map_err(|e| e.to_string())
+}
+
+/// Fork: marks a suggestion as handled ("rule", "word" or "dismissed").
+#[tauri::command]
+#[specta::specta]
+pub async fn decide_correction_suggestion(
+    history_manager: State<'_, Arc<HistoryManager>>,
+    wrong: String,
+    right: String,
+    decision: String,
+) -> Result<(), String> {
+    if !matches!(decision.as_str(), "rule" | "word" | "dismissed") {
+        return Err(format!("Invalid decision: {decision}"));
+    }
+    history_manager
+        .decide_correction(&wrong, &right, &decision)
+        .map_err(|e| e.to_string())
+}
+
+/// Fork: replaces the list of replacement rules.
+#[tauri::command]
+#[specta::specta]
+pub async fn update_replacement_rules(
+    app: AppHandle,
+    rules: Vec<crate::corrections::ReplacementRule>,
+) -> Result<(), String> {
+    let mut settings = crate::settings::get_settings(&app);
+    settings.replacement_rules = rules
+        .into_iter()
+        .filter(|r| !r.from.trim().is_empty())
+        .collect();
+    crate::settings::write_settings(&app, settings);
+    Ok(())
+}
+
 /// Fork: total size, in GB, of recordings kept under the size limit.
 #[tauri::command]
 #[specta::specta]

@@ -9,6 +9,7 @@ mod chinese_script;
 pub mod cli;
 mod clipboard;
 mod commands;
+mod corrections;
 pub mod engine_supervisor;
 mod helpers;
 mod input;
@@ -838,6 +839,10 @@ pub fn run(cli_args: CliArgs) {
             commands::history::update_history_limit,
             commands::history::update_recording_retention_period,
             commands::history::update_recording_size_limit,
+            commands::history::save_history_correction,
+            commands::history::get_correction_suggestions,
+            commands::history::decide_correction_suggestion,
+            commands::history::update_replacement_rules,
             helpers::clamshell::is_laptop,
             notices::get_active_notices,
             notices::dismiss_notice,
