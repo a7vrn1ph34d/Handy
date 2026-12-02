@@ -743,7 +743,18 @@
       "cancelCorrection": "取消",
       "correctionHint": "改成你实际说的话，Handy 会从中学习识别错的词。",
       "correctionError": "保存改正失败。",
-      "originalText": "原识别：{{text}}"
+      "originalText": "原识别：{{text}}",
+      "review": {
+        "check": "检查识别错误",
+        "checking": "正在检查…",
+        "found": "发现 {{count}} 处疑似识别错误",
+        "none": "没有发现新的疑似识别错误",
+        "failed": "检查失败：{{error}}",
+        "suspect": "疑似识别错误",
+        "accept": "采用",
+        "dismiss": "忽略",
+        "acceptError": "无法应用这处修改。"
+      }
     },
     "debug": {
       "title": "调试",
@@ -946,6 +957,13 @@
         "toPlaceholder": "替换为",
         "add": "添加",
         "remove": "删除规则"
+      },
+      "autoReview": {
+        "label": "自动检查识别错误",
+        "description": "每次说完后，由大模型把最近的几段话放在一起读，标出可能识别错的词。在历史里点「采用」之前不会改动任何文字。会把最近几段话的文字发送给下面的服务商。",
+        "provider": "服务商",
+        "model": "模型",
+        "modelPlaceholder": "例如 qwen/qwen3.8-27b"
       }
     }
   },

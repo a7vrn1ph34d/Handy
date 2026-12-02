@@ -204,6 +204,23 @@ impl HistoryManager {
             [],
         )?;
 
+        // Fork: what the automatic review (crate::review) found, and which
+        // entries it has read. Not migrations either.
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS review_issues (
+                entry_id INTEGER NOT NULL,
+                wrong TEXT NOT NULL,
+                right TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                PRIMARY KEY (entry_id, wrong, right)
+            )",
+            [],
+        )?;
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS reviewed_entries (entry_id INTEGER PRIMARY KEY)",
+            [],
+        )?;
+
         Ok(())
     }
 
@@ -331,6 +348,11 @@ impl HistoryManager {
 
         self.cleanup_old_entries()?;
 
+        // Fork: let the automatic review read it with the dictations around it.
+        if !entry.transcription_text.trim().is_empty() {
+            crate::review::schedule(&self.app_handle);
+        }
+
         Ok(entry)
     }
 
@@ -436,6 +458,15 @@ impl HistoryManager {
         if updated == 0 {
             return Err(anyhow!("History entry {} not found", id));
         }
+        // Fork: the new text has not been reviewed.
+        conn.execute(
+            "DELETE FROM review_issues WHERE entry_id = ?1 AND status = 'pending'",
+            params![id],
+        )?;
+        conn.execute(
+            "DELETE FROM reviewed_entries WHERE entry_id = ?1",
+            params![id],
+        )?;
 
         let entry = conn.query_row(
             &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
@@ -524,11 +555,185 @@ impl HistoryManager {
         Ok(())
     }
 
+    /// Fork: the latest `limit` dictations with text (since `since`, a Unix
+    /// time, when given), oldest first, as the automatic review reads them.
+    pub fn review_texts(
+        &self,
+        since: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<crate::review::ReviewText>> {
+        let conn = self.get_connection()?;
+        Self::review_texts_with_conn(&conn, since, limit)
+    }
+
+    fn review_texts_with_conn(
+        conn: &Connection,
+        since: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<crate::review::ReviewText>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, timestamp,
+                    COALESCE(corrected_text, post_processed_text, transcription_text),
+                    corrected_text IS NOT NULL,
+                    id IN (SELECT entry_id FROM reviewed_entries)
+             FROM transcription_history
+             WHERE transcription_text != '' AND source_name IS NULL AND timestamp >= ?1
+             ORDER BY timestamp DESC, id DESC
+             LIMIT ?2",
+        )?;
+        let mut texts = stmt
+            .query_map(params![since.unwrap_or(i64::MIN), limit as i64], |row| {
+                Ok(crate::review::ReviewText {
+                    id: row.get(0)?,
+                    timestamp: row.get(1)?,
+                    text: row.get(2)?,
+                    corrected: row.get(3)?,
+                    reviewed: row.get(4)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        texts.reverse();
+        Ok(texts)
+    }
+
+    /// Fork: stores issues the review found; one already known (pending,
+    /// accepted or dismissed) is not added again. Returns how many are new.
+    pub fn add_review_issues(&self, issues: &[crate::review::ReviewIssue]) -> Result<usize> {
+        let conn = self.get_connection()?;
+        let mut added = 0;
+        let mut touched = std::collections::BTreeSet::new();
+        for issue in issues {
+            let n = conn.execute(
+                "INSERT OR IGNORE INTO review_issues (entry_id, wrong, right) VALUES (?1, ?2, ?3)",
+                params![issue.entry_id, issue.wrong, issue.right],
+            )?;
+            if n > 0 {
+                added += n;
+                touched.insert(issue.entry_id);
+            }
+        }
+        // History reloads its issues on any update of an entry.
+        for id in touched {
+            if let Some(entry) = conn
+                .query_row(
+                    &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
+                    params![id],
+                    Self::map_history_entry,
+                )
+                .optional()?
+            {
+                if let Err(e) = (HistoryUpdatePayload::Updated { entry }).emit(&self.app_handle) {
+                    error!("Failed to emit history-updated event: {}", e);
+                }
+            }
+        }
+        Ok(added)
+    }
+
+    /// Fork: notes that the review has read these entries.
+    pub fn mark_reviewed(&self, ids: &[i64]) -> Result<()> {
+        let conn = self.get_connection()?;
+        for id in ids {
+            conn.execute(
+                "INSERT OR IGNORE INTO reviewed_entries (entry_id) VALUES (?1)",
+                params![id],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Fork: issues waiting for the user, newest entry first; those whose
+    /// `wrong` is no longer in the entry's text are left out.
+    pub fn review_issues(&self) -> Result<Vec<crate::review::ReviewIssue>> {
+        let conn = self.get_connection()?;
+        Self::review_issues_with_conn(&conn)
+    }
+
+    fn review_issues_with_conn(conn: &Connection) -> Result<Vec<crate::review::ReviewIssue>> {
+        let mut stmt = conn.prepare(
+            "SELECT r.entry_id, r.wrong, r.right,
+                    COALESCE(h.corrected_text, h.post_processed_text, h.transcription_text)
+             FROM review_issues r JOIN transcription_history h ON h.id = r.entry_id
+             WHERE r.status = 'pending'
+             ORDER BY h.timestamp DESC, r.rowid",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    crate::review::ReviewIssue {
+                        entry_id: row.get(0)?,
+                        wrong: row.get(1)?,
+                        right: row.get(2)?,
+                    },
+                    row.get::<_, String>(3)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|(issue, text)| text.contains(&issue.wrong))
+            .map(|(issue, _)| issue)
+            .collect())
+    }
+
+    /// Fork: the user accepted or dismissed an issue. Accepting replaces
+    /// the first `wrong` in the entry's text with `right` and saves the
+    /// result as the entry's correction.
+    pub fn resolve_review_issue(
+        &self,
+        issue: &crate::review::ReviewIssue,
+        accept: bool,
+    ) -> Result<Option<HistoryEntry>> {
+        let conn = self.get_connection()?;
+        let corrected = if accept {
+            let entry = conn.query_row(
+                &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
+                params![issue.entry_id],
+                Self::map_history_entry,
+            )?;
+            let text = entry
+                .corrected_text
+                .clone()
+                .or(entry.post_processed_text.clone())
+                .unwrap_or(entry.transcription_text.clone());
+            if !text.contains(&issue.wrong) {
+                return Err(anyhow!("The entry no longer contains '{}'", issue.wrong));
+            }
+            Some(text.replacen(&issue.wrong, &issue.right, 1))
+        } else {
+            None
+        };
+        conn.execute(
+            "UPDATE review_issues SET status = ?1 WHERE entry_id = ?2 AND wrong = ?3 AND right = ?4",
+            params![
+                if accept { "accepted" } else { "dismissed" },
+                issue.entry_id,
+                issue.wrong,
+                issue.right
+            ],
+        )?;
+        match corrected {
+            Some(text) => Ok(Some(self.save_correction(issue.entry_id, &text)?)),
+            None => Ok(None),
+        }
+    }
+
     pub fn cleanup_old_entries(&self) -> Result<()> {
         // Fork: recordings are kept by total size only (Settings → Advanced →
         // History), whatever retention mode an older settings file holds.
         let gb = crate::settings::get_recording_size_limit_gb(&self.app_handle);
-        self.cleanup_by_size(u64::from(gb.max(1)) * 1_000_000_000)
+        self.cleanup_by_size(u64::from(gb.max(1)) * 1_000_000_000)?;
+        // Fork: review results of entries that are gone.
+        let conn = self.get_connection()?;
+        conn.execute(
+            "DELETE FROM review_issues WHERE entry_id NOT IN (SELECT id FROM transcription_history)",
+            [],
+        )?;
+        conn.execute(
+            "DELETE FROM reviewed_entries WHERE entry_id NOT IN (SELECT id FROM transcription_history)",
+            [],
+        )?;
+        Ok(())
     }
 
     /// Upstream's retention modes; unused while the fork keeps by size only.
@@ -962,6 +1167,70 @@ mod tests {
         );
         // A missing file counts as 0 bytes and never forces a deletion.
         assert_eq!(newest_within_size(&[0, 0, 5], 5), 3);
+    }
+
+    #[test]
+    fn review_reads_recent_dictations_and_hides_stale_issues() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        HistoryManager::apply_migrations(&mut conn).expect("migrate");
+        insert_entry(&conn, 100, "第一句", None);
+        insert_entry(&conn, 200, "", None); // failed: no text
+        insert_entry(&conn, 300, "大方星不错", None);
+        insert_entry(&conn, 400, "原成识别", Some("原成识别。"));
+        conn.execute(
+            "UPDATE transcription_history SET source_name = 'a.wav' WHERE timestamp = 100",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE transcription_history SET corrected_text = '大模型不错' WHERE timestamp = 300",
+            [],
+        )
+        .unwrap();
+        conn.execute("INSERT INTO reviewed_entries (entry_id) VALUES (4)", [])
+            .unwrap();
+
+        let texts = HistoryManager::review_texts_with_conn(&conn, None, 10).unwrap();
+        let summary: Vec<(i64, &str, bool, bool)> = texts
+            .iter()
+            .map(|t| (t.id, t.text.as_str(), t.corrected, t.reviewed))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (3, "大模型不错", true, false),
+                (4, "原成识别。", false, true)
+            ],
+            "oldest first, files and empty entries left out"
+        );
+        let latest = HistoryManager::review_texts_with_conn(&conn, Some(350), 10).unwrap();
+        assert_eq!(latest.len(), 1);
+        assert_eq!(
+            HistoryManager::review_texts_with_conn(&conn, None, 1).unwrap()[0].id,
+            4,
+            "the limit keeps the newest"
+        );
+
+        for (id, wrong, right, status) in [
+            (4, "原成", "远程", "pending"),
+            (3, "大方星", "大模型", "pending"), // already corrected away
+            (4, "识别", "辨认", "dismissed"),
+        ] {
+            conn.execute(
+                "INSERT INTO review_issues (entry_id, wrong, right, status) VALUES (?1, ?2, ?3, ?4)",
+                params![id, wrong, right, status],
+            )
+            .unwrap();
+        }
+        let issues = HistoryManager::review_issues_with_conn(&conn).unwrap();
+        assert_eq!(
+            issues,
+            vec![crate::review::ReviewIssue {
+                entry_id: 4,
+                wrong: "原成".into(),
+                right: "远程".into()
+            }]
+        );
     }
 
     #[test]

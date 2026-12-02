@@ -743,7 +743,18 @@
       "cancelCorrection": "Cancel",
       "correctionHint": "Type what you really said; Handy learns the misheard words.",
       "correctionError": "Failed to save the correction.",
-      "originalText": "Recognized: {{text}}"
+      "originalText": "Recognized: {{text}}",
+      "review": {
+        "check": "Check for misrecognitions",
+        "checking": "Checking…",
+        "found": "Found {{count}} likely misrecognitions",
+        "none": "No new likely misrecognitions",
+        "failed": "Check failed: {{error}}",
+        "suspect": "Likely misheard",
+        "accept": "Accept",
+        "dismiss": "Dismiss",
+        "acceptError": "Could not apply the fix."
+      }
     },
     "debug": {
       "title": "Отстраняване",
@@ -946,6 +957,13 @@
         "toPlaceholder": "Replace with",
         "add": "Add",
         "remove": "Remove rule"
+      },
+      "autoReview": {
+        "label": "Check for misrecognitions automatically",
+        "description": "After you dictate, an LLM reads the recent dictations together and marks words that were probably misheard. Nothing changes until you accept a fix in History. Sends the text of recent dictations to the provider below.",
+        "provider": "Provider",
+        "model": "Model",
+        "modelPlaceholder": "e.g. qwen/qwen3.8-27b"
       }
     }
   },

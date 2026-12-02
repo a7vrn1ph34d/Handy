@@ -25,6 +25,7 @@ mod paste_tx;
 pub mod portable;
 #[cfg(target_os = "linux")]
 mod primary_selection;
+mod review;
 mod secure_input;
 mod settings;
 mod shortcut;
@@ -843,6 +844,10 @@ pub fn run(cli_args: CliArgs) {
             commands::history::get_correction_suggestions,
             commands::history::decide_correction_suggestion,
             commands::history::update_replacement_rules,
+            commands::history::get_review_issues,
+            commands::history::resolve_review_issue,
+            commands::history::review_history,
+            commands::history::change_auto_review_setting,
             helpers::clamshell::is_laptop,
             notices::get_active_notices,
             notices::dismiss_notice,

@@ -220,3 +220,54 @@ pub async fn update_recording_retention_period(
 
     Ok(())
 }
+
+/// Fork: likely misrecognitions found by the automatic review, waiting for
+/// the user.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_review_issues(
+    history_manager: State<'_, Arc<HistoryManager>>,
+) -> Result<Vec<crate::review::ReviewIssue>, String> {
+    history_manager.review_issues().map_err(|e| e.to_string())
+}
+
+/// Fork: accepts (corrects the entry) or dismisses a review issue.
+#[tauri::command]
+#[specta::specta]
+pub async fn resolve_review_issue(
+    history_manager: State<'_, Arc<HistoryManager>>,
+    issue: crate::review::ReviewIssue,
+    accept: bool,
+) -> Result<(), String> {
+    history_manager
+        .resolve_review_issue(&issue, accept)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Fork: reviews the last `count` dictations not reviewed yet; returns how
+/// many new issues were found.
+#[tauri::command]
+#[specta::specta]
+pub async fn review_history(app: AppHandle, count: u32) -> Result<u32, String> {
+    crate::review::review_history(&app, count as usize)
+        .await
+        .map(|n| n as u32)
+}
+
+/// Fork: settings of the automatic review.
+#[tauri::command]
+#[specta::specta]
+pub async fn change_auto_review_setting(
+    app: AppHandle,
+    value: crate::settings::AutoReviewSettings,
+) -> Result<(), String> {
+    let mut settings = crate::settings::get_settings(&app);
+    settings.auto_review = crate::settings::AutoReviewSettings {
+        enabled: value.enabled,
+        provider_id: value.provider_id.trim().to_string(),
+        model: value.model.trim().to_string(),
+    };
+    crate::settings::write_settings(&app, settings);
+    Ok(())
+}

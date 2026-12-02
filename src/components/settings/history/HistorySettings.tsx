@@ -15,6 +15,7 @@ import {
   FilePlus,
   FolderOpen,
   RotateCcw,
+  SpellCheck,
   Star,
   Trash2,
   X,
@@ -26,6 +27,7 @@ import {
   events,
   type HistoryEntry,
   type HistoryUpdatePayload,
+  type ReviewIssue,
 } from "@/bindings";
 import { useOsType } from "@/hooks/useOsType";
 import {
@@ -64,6 +66,9 @@ const IconButton: React.FC<{
 );
 
 const PAGE_SIZE = 30;
+
+// Fork: how many recent dictations "Check for misrecognitions" looks at.
+const REVIEW_COUNT = 300;
 
 // Long text folds to this many lines until "Show more".
 const FOLDED_LINES = 4;
@@ -106,12 +111,14 @@ interface HeaderButtonProps {
   onClick: () => void;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  disabled?: boolean;
 }
 
 const HeaderButton: React.FC<HeaderButtonProps> = ({
   onClick,
   label,
   icon: Icon,
+  disabled,
 }) => (
   <Button
     onClick={onClick}
@@ -119,6 +126,7 @@ const HeaderButton: React.FC<HeaderButtonProps> = ({
     size="sm"
     className="flex items-center gap-2"
     title={label}
+    disabled={disabled}
   >
     <Icon className="w-4 h-4" />
     <span>{label}</span>
@@ -136,6 +144,26 @@ export const HistorySettings: React.FC = () => {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
+  // Fork: likely misrecognitions from the review, by entry.
+  const [issues, setIssues] = useState<Map<number, ReviewIssue[]>>(new Map());
+  const [reviewing, setReviewing] = useState(false);
+
+  const loadIssues = useCallback(async () => {
+    const result = await commands.getReviewIssues();
+    if (result.status !== "ok") return;
+    const byEntry = new Map<number, ReviewIssue[]>();
+    for (const issue of result.data) {
+      byEntry.set(issue.entry_id, [
+        ...(byEntry.get(issue.entry_id) ?? []),
+        issue,
+      ]);
+    }
+    setIssues(byEntry);
+  }, []);
+
+  useEffect(() => {
+    void loadIssues();
+  }, [loadIssues]);
 
   // Keep ref in sync for use in IntersectionObserver callback
   useEffect(() => {
@@ -219,12 +247,45 @@ export const HistorySettings: React.FC = () => {
       }
       // "deleted" and "toggled" are handled by optimistic updates only,
       // so we intentionally ignore them here to avoid double-mutation.
+      if (payload.action === "added" || payload.action === "updated") {
+        void loadIssues();
+      }
     });
 
     return () => {
       unlisten.then((fn) => fn());
     };
-  }, []);
+  }, [loadIssues]);
+
+  const reviewHistory = async () => {
+    setReviewing(true);
+    try {
+      const result = await commands.reviewHistory(REVIEW_COUNT);
+      if (result.status === "error") {
+        notify({
+          title: t("settings.history.review.failed", { error: result.error }),
+        });
+        return;
+      }
+      notify({
+        title:
+          result.data > 0
+            ? t("settings.history.review.found", { count: result.data })
+            : t("settings.history.review.none"),
+      });
+      void loadIssues();
+    } finally {
+      setReviewing(false);
+    }
+  };
+
+  const resolveIssue = async (issue: ReviewIssue, accept: boolean) => {
+    const result = await commands.resolveReviewIssue(issue, accept);
+    if (result.status === "error") {
+      notify({ title: t("settings.history.review.acceptError") });
+    }
+    void loadIssues();
+  };
 
   const toggleSaved = async (id: number) => {
     // Optimistic update
@@ -341,6 +402,8 @@ export const HistorySettings: React.FC = () => {
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={commands.retryHistoryEntryTranscription}
                 cancelTranscription={commands.cancelHistoryEntryTranscription}
+                issues={issues.get(entry.id)}
+                onResolveIssue={resolveIssue}
               />
             ))}
           </div>
@@ -361,6 +424,16 @@ export const HistorySettings: React.FC = () => {
             </h2>
           </div>
           <div className="flex items-center gap-2">
+            <HeaderButton
+              onClick={reviewHistory}
+              label={
+                reviewing
+                  ? t("settings.history.review.checking")
+                  : t("settings.history.review.check")
+              }
+              icon={SpellCheck}
+              disabled={reviewing}
+            />
             <HeaderButton
               onClick={transcribeFile}
               label={t("settings.history.transcribeFile")}
@@ -390,6 +463,8 @@ interface HistoryEntryProps {
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number) => Promise<void>;
   cancelTranscription: (id: number) => Promise<void>;
+  issues?: ReviewIssue[];
+  onResolveIssue: (issue: ReviewIssue, accept: boolean) => Promise<void>;
 }
 
 const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
@@ -401,6 +476,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   deleteAudio,
   retryTranscription,
   cancelTranscription,
+  issues,
+  onResolveIssue,
 }) => {
   const { t, i18n } = useTranslation();
   const [showCopied, setShowCopied] = useState(false);
@@ -657,6 +734,40 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           </button>
         )}
       </div>
+
+      {issues && issues.length > 0 && !editing && !retrying && (
+        <div className="flex flex-col gap-1 -mt-2">
+          {issues.map((issue) => (
+            <div
+              key={`${issue.wrong}\u0000${issue.right}`}
+              className="flex items-center justify-between gap-3 text-sm"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs text-ink-3 shrink-0">
+                  {t("settings.history.review.suspect")}
+                </span>
+                <span className="text-ink-3 line-through truncate">
+                  {issue.wrong}
+                </span>
+                <span className="text-ink-3 shrink-0">→</span>
+                <span className="font-medium truncate">{issue.right}</span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button size="sm" onClick={() => onResolveIssue(issue, true)}>
+                  {t("settings.history.review.accept")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onResolveIssue(issue, false)}
+                >
+                  {t("settings.history.review.dismiss")}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
     </div>

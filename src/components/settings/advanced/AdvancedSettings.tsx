@@ -15,6 +15,7 @@ import { PostProcessingToggle } from "../PostProcessingToggle";
 import { AppendTrailingSpace } from "../AppendTrailingSpace";
 import { RecordingSizeLimit } from "../RecordingSizeLimit";
 import { VocabularyLearning } from "../VocabularyLearning";
+import { AutoReview } from "../AutoReview";
 import { ExperimentalToggle } from "../ExperimentalToggle";
 import { useSettings } from "../../../hooks/useSettings";
 import { KeyboardImplementationSelector } from "../debug/KeyboardImplementationSelector";
@@ -60,6 +61,7 @@ export const AdvancedSettings: React.FC = () => {
 
       {/* Fork: corrections in History become custom words and rules. */}
       <SettingsGroup title={t("settings.advanced.groups.vocabulary")}>
+        <AutoReview descriptionMode="tooltip" grouped={true} />
         <VocabularyLearning descriptionMode="tooltip" grouped={true} />
       </SettingsGroup>
 

@@ -187,6 +187,29 @@ impl Default for OnlineSttSettings {
     }
 }
 
+/// Fork: settings for the automatic review of transcriptions
+/// ([`crate::review`]). The provider's base URL and API key come from the
+/// post-processing provider with the same id.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+#[serde(default)]
+pub struct AutoReviewSettings {
+    /// Review new dictations automatically. Off by default: it sends the
+    /// text of recent dictations to the provider.
+    pub enabled: bool,
+    pub provider_id: String,
+    pub model: String,
+}
+
+impl Default for AutoReviewSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            provider_id: "groq".to_string(),
+            model: "qwen/qwen3.8-27b".to_string(),
+        }
+    }
+}
+
 /// The model a provider's transcription endpoint is most likely to accept.
 pub fn default_online_stt_model(provider_id: &str) -> String {
     match provider_id {
@@ -547,6 +570,9 @@ pub struct AppSettings {
     /// Fork: "wrong → right" replacements applied to every transcription.
     #[serde(default)]
     pub replacement_rules: Vec<crate::corrections::ReplacementRule>,
+    /// Fork: the LLM review of transcriptions, see [`AutoReviewSettings`].
+    #[serde(default)]
+    pub auto_review: AutoReviewSettings,
     #[serde(default)]
     pub paste_method: PasteMethod,
     #[serde(default)]
@@ -1122,6 +1148,7 @@ pub fn get_default_settings() -> AppSettings {
         recording_retention_period: default_recording_retention_period(),
         recording_size_limit_gb: default_recording_size_limit_gb(),
         replacement_rules: Vec::new(),
+        auto_review: AutoReviewSettings::default(),
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
         auto_submit: default_auto_submit(),

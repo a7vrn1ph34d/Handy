@@ -11,6 +11,7 @@ import type {
   ShortcutActivation,
   VadBackend,
   LanguageDetectionMode,
+  AutoReviewSettings,
   OnlineSttSettings,
   TranscriptionSource,
 } from "@/bindings";
@@ -185,6 +186,12 @@ const settingUpdaters: {
   transcription_source: async (value) => {
     const result = await commands.changeTranscriptionSourceSetting(
       value as TranscriptionSource,
+    );
+    if (result.status === "error") throw new Error(result.error);
+  },
+  auto_review: async (value) => {
+    const result = await commands.changeAutoReviewSetting(
+      value as AutoReviewSettings,
     );
     if (result.status === "error") throw new Error(result.error);
   },

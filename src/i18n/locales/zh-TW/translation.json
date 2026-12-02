@@ -743,7 +743,18 @@
       "cancelCorrection": "取消",
       "correctionHint": "改成你實際說的話，Handy 會從中學習辨識錯的詞。",
       "correctionError": "儲存改正失敗。",
-      "originalText": "原辨識：{{text}}"
+      "originalText": "原辨識：{{text}}",
+      "review": {
+        "check": "檢查辨識錯誤",
+        "checking": "正在檢查…",
+        "found": "發現 {{count}} 處疑似辨識錯誤",
+        "none": "沒有發現新的疑似辨識錯誤",
+        "failed": "檢查失敗：{{error}}",
+        "suspect": "疑似辨識錯誤",
+        "accept": "採用",
+        "dismiss": "忽略",
+        "acceptError": "無法套用這處修改。"
+      }
     },
     "debug": {
       "title": "偵錯",
@@ -946,6 +957,13 @@
         "toPlaceholder": "替換為",
         "add": "新增",
         "remove": "刪除規則"
+      },
+      "autoReview": {
+        "label": "自動檢查辨識錯誤",
+        "description": "每次說完後，由大型語言模型把最近的幾段話放在一起讀，標出可能辨識錯的詞。在歷史裡點「採用」之前不會改動任何文字。會把最近幾段話的文字傳送給下面的服務商。",
+        "provider": "服務商",
+        "model": "模型",
+        "modelPlaceholder": "例如 qwen/qwen3.8-27b"
       }
     }
   },

@@ -1095,6 +1095,52 @@ async updateReplacementRules(rules: ReplacementRule[]) : Promise<Result<null, st
 }
 },
 /**
+ * Fork: likely misrecognitions found by the automatic review, waiting for
+ * the user.
+ */
+async getReviewIssues() : Promise<Result<ReviewIssue[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_review_issues") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Fork: accepts (corrects the entry) or dismisses a review issue.
+ */
+async resolveReviewIssue(issue: ReviewIssue, accept: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("resolve_review_issue", { issue, accept }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Fork: reviews the last `count` dictations not reviewed yet; returns how
+ * many new issues were found.
+ */
+async reviewHistory(count: number) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("review_history", { count }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Fork: settings of the automatic review.
+ */
+async changeAutoReviewSetting(value: AutoReviewSettings) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_auto_review_setting", { value }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Checks if the Mac is a laptop by detecting battery presence
  * 
  * This uses pmset to check for battery information.
@@ -1206,7 +1252,11 @@ recording_size_limit_gb?: number;
 /**
  * Fork: "wrong → right" replacements applied to every transcription.
  */
-replacement_rules?: ReplacementRule[]; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; 
+replacement_rules?: ReplacementRule[]; 
+/**
+ * Fork: the LLM review of transcriptions, see [`AutoReviewSettings`].
+ */
+auto_review?: AutoReviewSettings; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; 
 /**
  * Local model or an online API; local unless the user switches.
  */
@@ -1256,6 +1306,17 @@ language_detection_window_secs?: number;
  */
 overlay_style?: OverlayStyle }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
+/**
+ * Fork: settings for the automatic review of transcriptions
+ * ([`crate::review`]). The provider's base URL and API key come from the
+ * post-processing provider with the same id.
+ */
+export type AutoReviewSettings = { 
+/**
+ * Review new dictations automatically. Off by default: it sends the
+ * text of recent dictations to the provider.
+ */
+enabled: boolean; provider_id: string; model: string }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
 export type AutoUnavailableReason = 
 /**
@@ -1535,6 +1596,10 @@ export type ReplacementRule = { from: string; to: string }
  * A retired ONNX model found on disk.
  */
 export type RetiredModel = { id: string; name: string; size_mb: number; replacement_repo: string }
+/**
+ * A likely misrecognition in one history entry.
+ */
+export type ReviewIssue = { entry_id: number; wrong: string; right: string }
 export type SecretMap = Partial<{ [key in string]: string }>
 export type SecureInputStatus = { 
 /**
