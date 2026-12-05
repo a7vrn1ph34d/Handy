@@ -11,7 +11,10 @@
     "language": "Taal",
     "autoLanguage": "Automatisch",
     "otherLanguages": "Andere talen",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "Microfoon",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "Dempen tijdens opname"
   },
   "sidebar": {
     "general": "Algemeen",

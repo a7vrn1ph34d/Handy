@@ -11,7 +11,10 @@
     "language": "ภาษา",
     "autoLanguage": "อัตโนมัติ",
     "otherLanguages": "ภาษาอื่น",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "ไมโครโฟน",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "ปิดเสียงขณะบันทึกเสียง"
   },
   "sidebar": {
     "general": "ทั่วไป",

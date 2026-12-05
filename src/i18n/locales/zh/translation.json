@@ -11,7 +11,10 @@
     "language": "语言",
     "autoLanguage": "自动",
     "otherLanguages": "其他语言",
-    "online": "在线"
+    "online": "在线",
+    "microphone": "麦克风",
+    "defaultMicrophone": "系统默认",
+    "muteWhileRecording": "录制时静音"
   },
   "sidebar": {
     "general": "通用",

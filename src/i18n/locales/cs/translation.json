@@ -11,7 +11,10 @@
     "language": "Jazyk",
     "autoLanguage": "Automaticky",
     "otherLanguages": "Další jazyky",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "Mikrofon",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "Ztlumit při nahrávání"
   },
   "sidebar": {
     "general": "Obecné",

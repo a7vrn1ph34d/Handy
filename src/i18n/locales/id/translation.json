@@ -11,7 +11,10 @@
     "language": "Bahasa",
     "autoLanguage": "Otomatis",
     "otherLanguages": "Bahasa Lain",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "Mikrofon",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "Bisukan Saat Merekam"
   },
   "sidebar": {
     "general": "Umum",

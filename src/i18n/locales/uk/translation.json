@@ -11,7 +11,10 @@
     "language": "Мова",
     "autoLanguage": "Авто",
     "otherLanguages": "Інші мови",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "Мікрофон",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "Вимкнути звук під час запису"
   },
   "sidebar": {
     "general": "Загальні",

@@ -869,6 +869,7 @@ impl AudioRecordingManager {
 
         settings.selected_microphone = None;
         write_settings(&self.app_handle, settings);
+        crate::tray::update_tray_menu(&self.app_handle);
         let _ = self.app_handle.emit(
             "settings-changed",
             serde_json::json!({

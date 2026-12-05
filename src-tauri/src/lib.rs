@@ -13,6 +13,7 @@ mod corrections;
 pub mod engine_supervisor;
 mod helpers;
 mod input;
+mod input_devices;
 mod language_detection;
 mod languages;
 mod llm_client;
@@ -394,6 +395,42 @@ fn initialize_core_logic(app_handle: &AppHandle) {
                 log::info!("Language switched to {} via tray.", language);
                 tray::rebuild_tray_menu(app);
             }
+            // Fork: microphone submenu.
+            id if id == "microphone_default" || id.starts_with("microphone_select:") => {
+                let device = id
+                    .strip_prefix("microphone_select:")
+                    .unwrap_or("default")
+                    .to_string();
+                let app = app.clone();
+                // Switching can reopen the stream (blocking CoreAudio), so not
+                // on the main thread.
+                tauri::async_runtime::spawn(async move {
+                    match commands::audio::set_selected_microphone(app.clone(), device.clone())
+                        .await
+                    {
+                        Ok(()) => log::info!("Microphone switched to {} via tray.", device),
+                        Err(e) => log::error!("Failed to switch microphone via tray: {}", e),
+                    }
+                    let _ = app.emit(
+                        "settings-changed",
+                        serde_json::json!({ "setting": "selected_microphone", "value": device }),
+                    );
+                    tray::rebuild_tray_menu(&app);
+                });
+            }
+            "mute_while_recording" => {
+                let enabled = !settings::get_settings(app).mute_while_recording;
+                if let Err(e) = shortcut::change_mute_while_recording_setting(app.clone(), enabled)
+                {
+                    log::error!("Failed to change mute while recording via tray: {}", e);
+                }
+                log::info!("Mute while recording set to {} via tray.", enabled);
+                let _ = app.emit(
+                    "settings-changed",
+                    serde_json::json!({ "setting": "mute_while_recording", "value": enabled }),
+                );
+                tray::rebuild_tray_menu(app);
+            }
             _ => {}
         })
         .build(app_handle)
@@ -402,6 +439,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
 
     // Initialize tray menu with idle state
     tray::update_tray_menu(app_handle);
+    // Keep the microphone submenu current as devices come and go.
+    input_devices::watch(app_handle);
 
     // Apply show_tray_icon setting
     let settings = settings::get_settings(app_handle);

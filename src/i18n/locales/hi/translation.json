@@ -11,7 +11,10 @@
     "language": "भाषा",
     "autoLanguage": "ऑटो",
     "otherLanguages": "अन्य भाषाएँ",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "माइक्रोफ़ोन",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "रिकॉर्डिंग के दौरान म्यूट करें"
   },
   "sidebar": {
     "general": "सामान्य",

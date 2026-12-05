@@ -1436,6 +1436,8 @@ pub fn change_mute_while_recording_setting(app: AppHandle, enabled: bool) -> Res
     let mut settings = settings::get_settings(&app);
     settings.mute_while_recording = enabled;
     settings::write_settings(&app, settings);
+    // Fork: the tray's microphone submenu shows this setting.
+    tray::update_tray_menu(&app);
     Ok(())
 }
 

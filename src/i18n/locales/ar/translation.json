@@ -11,7 +11,10 @@
     "language": "اللغة",
     "autoLanguage": "تلقائي",
     "otherLanguages": "لغات أخرى",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "الميكروفون",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "كتم الصوت أثناء التسجيل"
   },
   "sidebar": {
     "general": "عام",

@@ -11,7 +11,10 @@
     "language": "Լեզու",
     "autoLanguage": "Ավտոմատ",
     "otherLanguages": "Այլ լեզուներ",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "Խոսափող",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "Անձայնացնել ձայնագրման ընթացքում"
   },
   "sidebar": {
     "general": "Ընդհանուր",

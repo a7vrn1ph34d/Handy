@@ -11,7 +11,10 @@
     "language": "Ngôn ngữ",
     "autoLanguage": "Tự động",
     "otherLanguages": "Ngôn ngữ khác",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "Micrô",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "Tắt tiếng khi ghi âm"
   },
   "sidebar": {
     "general": "Chung",

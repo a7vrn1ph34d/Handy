@@ -11,7 +11,10 @@
     "language": "言語",
     "autoLanguage": "自動",
     "otherLanguages": "その他の言語",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "マイク",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "録音中にミュート"
   },
   "sidebar": {
     "general": "一般",

@@ -11,7 +11,10 @@
     "language": "Idioma",
     "autoLanguage": "Automático",
     "otherLanguages": "Outros idiomas",
-    "online": "Online"
+    "online": "Online",
+    "microphone": "Microfone",
+    "defaultMicrophone": "System Default",
+    "muteWhileRecording": "Silenciar Durante Gravação"
   },
   "sidebar": {
     "general": "Geral",

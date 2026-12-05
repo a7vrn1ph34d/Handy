@@ -75,6 +75,17 @@ struct MenuInputs {
     update_checks_enabled: bool,
     /// The language submenu, when the selected model has languages to pick.
     language: Option<LanguageMenu>,
+    /// The microphone submenu; idle menu only.
+    microphone: Option<MicrophoneMenu>,
+}
+
+/// What the microphone submenu shows (fork).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct MicrophoneMenu {
+    /// The picked device, `None` for the system default.
+    selected: Option<String>,
+    devices: crate::input_devices::InputDevices,
+    mute_while_recording: bool,
 }
 
 /// What the language submenu shows: `(code, name)` entries, with codes as
@@ -395,6 +406,13 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             })
     };
 
+    // Listing devices is skipped while busy, like the language submenu.
+    let microphone = (!icon_state.is_busy()).then(|| MicrophoneMenu {
+        selected: settings.selected_microphone.clone(),
+        devices: crate::input_devices::list(),
+        mute_while_recording: settings.mute_while_recording,
+    });
+
     TrayDesired {
         icon_path: get_icon_path(theme, icon_state, badge),
         menu: MenuInputs {
@@ -409,6 +427,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             locale: settings.app_language,
             update_checks_enabled: settings.update_checks_enabled,
             language,
+            microphone,
         },
     }
 }
@@ -521,6 +540,70 @@ fn language_submenu(
         }
         submenu.append(&others)?;
     }
+    Ok(submenu)
+}
+
+fn microphone_submenu(
+    app: &AppHandle,
+    strings: &crate::tray_i18n::TrayStrings,
+    menu: &MicrophoneMenu,
+) -> tauri::Result<Submenu<tauri::Wry>> {
+    let default_label = match &menu.devices.default_name {
+        Some(name) => format!("{} ({name})", strings.default_microphone),
+        None => strings.default_microphone.clone(),
+    };
+    let submenu = Submenu::with_id(
+        app,
+        "microphone_submenu",
+        format!(
+            "{} ({})",
+            strings.microphone,
+            menu.selected.as_deref().unwrap_or(&strings.default_microphone)
+        ),
+        true,
+    )?;
+    submenu.append(&CheckMenuItem::with_id(
+        app,
+        "microphone_default",
+        default_label,
+        true,
+        menu.selected.is_none(),
+        None::<&str>,
+    )?)?;
+    submenu.append(&PredefinedMenuItem::separator(app)?)?;
+    for name in &menu.devices.names {
+        submenu.append(&CheckMenuItem::with_id(
+            app,
+            format!("microphone_select:{name}"),
+            name,
+            true,
+            menu.selected.as_deref() == Some(name.as_str()),
+            None::<&str>,
+        )?)?;
+    }
+    // A picked device that is unplugged: shown checked but greyed out. The
+    // next recording falls back to the default and clears the pick.
+    if let Some(selected) = &menu.selected {
+        if !menu.devices.names.contains(selected) {
+            submenu.append(&CheckMenuItem::with_id(
+                app,
+                "microphone_missing",
+                selected,
+                false,
+                true,
+                None::<&str>,
+            )?)?;
+        }
+    }
+    submenu.append(&PredefinedMenuItem::separator(app)?)?;
+    submenu.append(&CheckMenuItem::with_id(
+        app,
+        "mute_while_recording",
+        &strings.mute_while_recording,
+        true,
+        menu.mute_while_recording,
+        None::<&str>,
+    )?)?;
     Ok(submenu)
 }
 
@@ -769,22 +852,32 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
             None::<&str>,
         )?;
 
-        let menu = Menu::with_items(
-            app,
-            &[
-                &version_i,
-                &separator()?,
-                &copy_last_transcript_i,
-                &separator()?,
-                &model_submenu,
-                &unload_model_i,
-                &separator()?,
-                &settings_i,
-                &check_updates_i,
-                &separator()?,
-                &quit_i,
-            ],
-        )?;
+        let microphone_submenu = inputs
+            .microphone
+            .as_ref()
+            .map(|microphone| microphone_submenu(app, &strings, microphone))
+            .transpose()?;
+        let separators = (0..5).map(|_| separator()).collect::<tauri::Result<Vec<_>>>()?;
+        let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
+            &version_i,
+            &separators[0],
+            &copy_last_transcript_i,
+            &separators[1],
+            &model_submenu,
+            &unload_model_i,
+            &separators[2],
+        ];
+        if let Some(microphone) = &microphone_submenu {
+            items.push(microphone);
+            items.push(&separators[3]);
+        }
+        items.extend([
+            &settings_i as &dyn tauri::menu::IsMenuItem<tauri::Wry>,
+            &check_updates_i,
+            &separators[4],
+            &quit_i,
+        ]);
+        let menu = Menu::with_items(app, &items)?;
         // Right below the model submenu: version, separator, copy, separator, model.
         if let Some(language) = &inputs.language {
             menu.insert(&language_submenu(app, &strings, language)?, 5)?;
@@ -1034,6 +1127,7 @@ mod tests {
             locale: "en".to_string(),
             update_checks_enabled: true,
             language: None,
+            microphone: None,
         }
     }
 

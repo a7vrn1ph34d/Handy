@@ -11,7 +11,10 @@
     "language": "語言",
     "autoLanguage": "自動",
     "otherLanguages": "其他語言",
-    "online": "線上"
+    "online": "線上",
+    "microphone": "麥克風",
+    "defaultMicrophone": "系統預設",
+    "muteWhileRecording": "錄製時靜音"
   },
   "sidebar": {
     "general": "一般",
