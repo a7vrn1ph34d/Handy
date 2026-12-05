@@ -14,9 +14,10 @@
     "online": "Online",
     "microphone": "Mikrofon",
     "defaultMicrophone": "System Default",
-    "recordingVolume": "While Recording",
-    "volumeUnchanged": "Don't Change",
-    "volumeMuted": "Mute"
+    "recordingVolume": "Volume While Recording",
+    "volumeUnchanged": "Keep Volume",
+    "volumeMuted": "Mute",
+    "volumeLowerTo": "Lower to"
   },
   "sidebar": {
     "general": "Umum",

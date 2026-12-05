@@ -1311,9 +1311,19 @@ pub fn run(cli_args: CliArgs) {
     #[cfg(target_os = "macos")]
     apply_startup_activation_policy(&mut app, headless_mode);
 
-    // `app` is only used by the macOS arm.
-    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
     app.run(|app, event| match &event {
+        // Fork: quitting mid-recording (or updating the app) used to leave the
+        // output muted or turned down. Put it back before the process ends;
+        // the worker answers in milliseconds, the timeout only guards a
+        // stalled CoreAudio call.
+        tauri::RunEvent::Exit => {
+            if let Some(audio) = app.try_state::<Arc<AudioRecordingManager>>() {
+                let restored = audio.remove_mute();
+                if restored.recv_timeout(std::time::Duration::from_secs(1)).is_err() {
+                    log::warn!("Output volume/mute not confirmed restored before exit");
+                }
+            }
+        }
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => {
             // Fired when the already-running bundle is launched again from

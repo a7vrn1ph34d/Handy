@@ -15,8 +15,9 @@
     "microphone": "麥克風",
     "defaultMicrophone": "系統預設",
     "recordingVolume": "錄製時音量",
-    "volumeUnchanged": "不調整",
-    "volumeMuted": "靜音"
+    "volumeUnchanged": "保持原音量",
+    "volumeMuted": "靜音",
+    "volumeLowerTo": "降到"
   },
   "sidebar": {
     "general": "一般",

@@ -92,7 +92,7 @@ struct MicrophoneMenu {
 
 /// The levels the tray offers besides "don't change" and "mute"; a level set
 /// in the settings window that isn't one of them is listed too.
-const TRAY_VOLUME_LEVELS: [u8; 3] = [10, 25, 50];
+const TRAY_VOLUME_LEVELS: [u8; 4] = [10, 25, 50, 75];
 
 fn recording_volume_submenu(
     app: &AppHandle,
@@ -102,12 +102,17 @@ fn recording_volume_submenu(
     let name = |level: Option<u8>| match level {
         None => strings.volume_unchanged.clone(),
         Some(0) => strings.volume_muted.clone(),
-        Some(n) => format!("{n}%"),
+        Some(n) => format!("{} {n}%", strings.volume_lower_to),
+    };
+    // The title shows the bare level: "Volume While Recording (25%)".
+    let short = |level: Option<u8>| match level {
+        Some(n) if n > 0 => format!("{n}%"),
+        other => name(other),
     };
     let submenu = Submenu::with_id(
         app,
         "recording_volume_submenu",
-        format!("{} ({})", strings.recording_volume, name(active)),
+        format!("{} ({})", strings.recording_volume, short(active)),
         true,
     )?;
     let mut levels: Vec<Option<u8>> = vec![None, Some(0)];
