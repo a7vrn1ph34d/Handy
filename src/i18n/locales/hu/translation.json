@@ -16,8 +16,7 @@
     "defaultMicrophone": "System Default",
     "recordingVolume": "Volume While Recording",
     "volumeUnchanged": "Keep Volume",
-    "volumeMuted": "Mute",
-    "volumeLowerTo": "Lower to"
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Általános",

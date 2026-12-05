@@ -102,17 +102,12 @@ fn recording_volume_submenu(
     let name = |level: Option<u8>| match level {
         None => strings.volume_unchanged.clone(),
         Some(0) => strings.volume_muted.clone(),
-        Some(n) => format!("{} {n}%", strings.volume_lower_to),
-    };
-    // The title shows the bare level: "Volume While Recording (25%)".
-    let short = |level: Option<u8>| match level {
-        Some(n) if n > 0 => format!("{n}%"),
-        other => name(other),
+        Some(n) => format!("{n}%"),
     };
     let submenu = Submenu::with_id(
         app,
         "recording_volume_submenu",
-        format!("{} ({})", strings.recording_volume, short(active)),
+        format!("{} ({})", strings.recording_volume, name(active)),
         true,
     )?;
     let mut levels: Vec<Option<u8>> = vec![None, Some(0)];
