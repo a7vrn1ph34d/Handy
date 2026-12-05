@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Mikrofon",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Ljudlös under inspelning"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Allmänt",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Ljudlös under inspelning",
         "description": "Stäng av systemljudet under inspelning"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Lägg till avslutande mellanslag",

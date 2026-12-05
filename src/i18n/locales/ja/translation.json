@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "マイク",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "録音中にミュート"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "一般",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "録音中にミュート",
         "description": "録音中にシステムオーディオをミュート"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "末尾にスペースを追加",

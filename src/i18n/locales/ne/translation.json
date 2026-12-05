@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "माइक्रोफोन",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "रेकर्डिङ गर्दा म्युट गर्नुहोस्"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "सामान्य",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "रेकर्डिङ गर्दा म्युट गर्नुहोस्",
         "description": "रेकर्डिङका बेला सिस्टम अडियो म्युट गर्नुहोस्"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "अन्त्यमा खाली ठाउँ थप्नुहोस्",

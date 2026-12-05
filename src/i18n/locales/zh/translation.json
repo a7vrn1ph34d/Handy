@@ -14,7 +14,9 @@
     "online": "在线",
     "microphone": "麦克风",
     "defaultMicrophone": "系统默认",
-    "muteWhileRecording": "录制时静音"
+    "recordingVolume": "录制时音量",
+    "volumeUnchanged": "不调整",
+    "volumeMuted": "静音"
   },
   "sidebar": {
     "general": "通用",
@@ -852,8 +854,13 @@
         "description": "启用转录后的 AI 文本优化"
       },
       "muteWhileRecording": {
-        "label": "录制时静音",
-        "description": "录制期间静音系统音频"
+        "label": "录制时调低音量",
+        "description": "录制期间调低系统声音，调到下面设定的比例（0% 为静音）"
+      },
+      "recordingVolume": {
+        "title": "录制时音量",
+        "description": "录制期间的音量占原来音量的比例，0% 即静音。按比例调低仅支持 macOS，其他系统一律静音。",
+        "muted": "静音"
       },
       "appendTrailingSpace": {
         "label": "追加尾部空格",

@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "מיקרופון",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "השתק בזמן הקלטה"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "כללי",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "השתק בזמן הקלטה",
         "description": "השתק את שמע המערכת בזמן הקלטה"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "הוסף רווח בסוף",

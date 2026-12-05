@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Խոսափող",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Անձայնացնել ձայնագրման ընթացքում"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Ընդհանուր",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Անձայնացնել ձայնագրման ընթացքում",
         "description": "Ձայնագրման ընթացքում անձայնացնել համակարգի ձայնը"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Ավելացնել բացատ վերջում",

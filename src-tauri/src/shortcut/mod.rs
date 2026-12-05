@@ -1441,6 +1441,18 @@ pub fn change_mute_while_recording_setting(app: AppHandle, enabled: bool) -> Res
     Ok(())
 }
 
+/// Fork: output volume during a recording, as a percentage of the volume
+/// before it (0 mutes). Applies when mute while recording is on.
+#[tauri::command]
+#[specta::specta]
+pub fn change_recording_volume_setting(app: AppHandle, percent: u8) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.recording_volume_percent = percent.min(100);
+    settings::write_settings(&app, settings);
+    tray::update_tray_menu(&app);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn change_append_trailing_space_setting(app: AppHandle, enabled: bool) -> Result<(), String> {

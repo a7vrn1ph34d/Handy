@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Mikrofon",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Kayıt Sırasında Sessize Al"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Genel",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Kayıt Sırasında Sessize Al",
         "description": "Kayıt sırasında sistem sesini kapatır"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Sonuna Boşluk Ekle",

@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Micrô",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Tắt tiếng khi ghi âm"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Chung",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Tắt tiếng khi ghi âm",
         "description": "Tắt tiếng âm thanh hệ thống trong khi ghi âm"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Thêm dấu cách cuối",

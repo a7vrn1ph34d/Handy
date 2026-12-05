@@ -85,7 +85,52 @@ struct MicrophoneMenu {
     /// The picked device, `None` for the system default.
     selected: Option<String>,
     devices: crate::input_devices::InputDevices,
-    mute_while_recording: bool,
+    /// Output volume while recording: `None` leaves it alone, `Some(0)`
+    /// mutes, `Some(n)` lowers it to n% (mute while recording + its level).
+    recording_volume: Option<u8>,
+}
+
+/// The levels the tray offers besides "don't change" and "mute"; a level set
+/// in the settings window that isn't one of them is listed too.
+const TRAY_VOLUME_LEVELS: [u8; 3] = [10, 25, 50];
+
+fn recording_volume_submenu(
+    app: &AppHandle,
+    strings: &crate::tray_i18n::TrayStrings,
+    active: Option<u8>,
+) -> tauri::Result<Submenu<tauri::Wry>> {
+    let name = |level: Option<u8>| match level {
+        None => strings.volume_unchanged.clone(),
+        Some(0) => strings.volume_muted.clone(),
+        Some(n) => format!("{n}%"),
+    };
+    let submenu = Submenu::with_id(
+        app,
+        "recording_volume_submenu",
+        format!("{} ({})", strings.recording_volume, name(active)),
+        true,
+    )?;
+    let mut levels: Vec<Option<u8>> = vec![None, Some(0)];
+    levels.extend(TRAY_VOLUME_LEVELS.map(Some));
+    if !levels.contains(&active) {
+        levels.push(active);
+        levels.sort();
+    }
+    for level in levels {
+        let id = match level {
+            None => "recording_volume:off".to_string(),
+            Some(n) => format!("recording_volume:{n}"),
+        };
+        submenu.append(&CheckMenuItem::with_id(
+            app,
+            id,
+            name(level),
+            true,
+            level == active,
+            None::<&str>,
+        )?)?;
+    }
+    Ok(submenu)
 }
 
 /// What the language submenu shows: `(code, name)` entries, with codes as
@@ -410,7 +455,9 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
     let microphone = (!icon_state.is_busy()).then(|| MicrophoneMenu {
         selected: settings.selected_microphone.clone(),
         devices: crate::input_devices::list(),
-        mute_while_recording: settings.mute_while_recording,
+        recording_volume: settings
+            .mute_while_recording
+            .then_some(settings.recording_volume_percent.min(100)),
     });
 
     TrayDesired {
@@ -596,13 +643,10 @@ fn microphone_submenu(
         }
     }
     submenu.append(&PredefinedMenuItem::separator(app)?)?;
-    submenu.append(&CheckMenuItem::with_id(
+    submenu.append(&recording_volume_submenu(
         app,
-        "mute_while_recording",
-        &strings.mute_while_recording,
-        true,
-        menu.mute_while_recording,
-        None::<&str>,
+        strings,
+        menu.recording_volume,
     )?)?;
     Ok(submenu)
 }

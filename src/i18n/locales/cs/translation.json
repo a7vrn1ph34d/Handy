@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Mikrofon",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Ztlumit při nahrávání"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Obecné",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Ztlumit při nahrávání",
         "description": "Ztlumit systémový zvuk během nahrávání"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Přidat koncovou mezeru",

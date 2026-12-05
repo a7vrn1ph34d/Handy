@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "الميكروفون",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "كتم الصوت أثناء التسجيل"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "عام",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "كتم الصوت أثناء التسجيل",
         "description": "كتم صوت النظام أثناء التسجيل"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "إضافة مسافة تابعة",

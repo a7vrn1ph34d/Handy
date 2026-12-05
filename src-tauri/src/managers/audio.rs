@@ -231,6 +231,142 @@ mod macos_mute {
     }
 }
 
+/// Fork: lowers the output volume instead of muting ("While recording: 30%").
+/// The default output device's volume is scaled down and put back afterwards,
+/// on that same device; a channel whose volume someone changed in between is
+/// left as it now is. Returns the undo, or `None` when the device has no
+/// volume control, in which case the caller mutes instead.
+type VolumeUndo = Box<dyn FnOnce() + Send>;
+
+#[cfg(target_os = "macos")]
+fn lower_volume(percent: u8) -> Option<VolumeUndo> {
+    macos_volume::lower(percent)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn lower_volume(_percent: u8) -> Option<VolumeUndo> {
+    None
+}
+
+#[cfg(target_os = "macos")]
+mod macos_volume {
+    use objc2_core_audio::{
+        kAudioDevicePropertyVolumeScalar, kAudioHardwarePropertyDefaultOutputDevice,
+        kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject, AudioObjectGetPropertyData,
+        AudioObjectHasProperty, AudioObjectID, AudioObjectPropertyAddress,
+        AudioObjectSetPropertyData,
+    };
+    use std::ffi::c_void;
+    use std::ptr::{null, NonNull};
+
+    /// Beyond this, a channel's volume counts as changed by someone else.
+    const MOVED: f32 = 0.02;
+
+    fn default_output_device() -> Option<AudioObjectID> {
+        let address = AudioObjectPropertyAddress {
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain,
+        };
+        let mut device: AudioObjectID = 0;
+        let mut size = std::mem::size_of::<AudioObjectID>() as u32;
+        // SAFETY: live locals of the sizes CoreAudio expects for this property.
+        let status = unsafe {
+            AudioObjectGetPropertyData(
+                kAudioObjectSystemObject as AudioObjectID,
+                NonNull::from(&address),
+                0,
+                null(),
+                NonNull::from(&mut size),
+                NonNull::from(&mut device).cast::<c_void>(),
+            )
+        };
+        (status == 0 && device != 0).then_some(device)
+    }
+
+    /// The whole-device volume if present, else the first two channels'.
+    fn volume_addresses(device: AudioObjectID) -> Vec<AudioObjectPropertyAddress> {
+        let address = |element| AudioObjectPropertyAddress {
+            mSelector: kAudioDevicePropertyVolumeScalar,
+            mScope: kAudioObjectPropertyScopeOutput,
+            mElement: element,
+        };
+        // SAFETY: the address is a live local.
+        let has = |a: &AudioObjectPropertyAddress| unsafe {
+            AudioObjectHasProperty(device, NonNull::from(a))
+        };
+        let main = address(kAudioObjectPropertyElementMain);
+        if has(&main) {
+            return vec![main];
+        }
+        [1, 2].into_iter().map(address).filter(|a| has(a)).collect()
+    }
+
+    fn get(device: AudioObjectID, address: &AudioObjectPropertyAddress) -> Option<f32> {
+        let mut volume: f32 = 0.0;
+        let mut size = std::mem::size_of::<f32>() as u32;
+        // SAFETY: the volume scalar is a Float32; all pointers are live locals.
+        let status = unsafe {
+            AudioObjectGetPropertyData(
+                device,
+                NonNull::from(address),
+                0,
+                null(),
+                NonNull::from(&mut size),
+                NonNull::from(&mut volume).cast::<c_void>(),
+            )
+        };
+        (status == 0).then_some(volume)
+    }
+
+    fn set(device: AudioObjectID, address: &AudioObjectPropertyAddress, volume: f32) {
+        let volume = volume.clamp(0.0, 1.0);
+        // SAFETY: as in `get`; CoreAudio copies the value before returning.
+        let status = unsafe {
+            AudioObjectSetPropertyData(
+                device,
+                NonNull::from(address),
+                0,
+                null(),
+                std::mem::size_of::<f32>() as u32,
+                NonNull::from(&volume).cast::<c_void>(),
+            )
+        };
+        if status != 0 {
+            log::debug!("volume: setting device {device} failed (OSStatus {status})");
+        }
+    }
+
+    pub fn lower(percent: u8) -> Option<super::VolumeUndo> {
+        let device = default_output_device()?;
+        let factor = f32::from(percent.min(100)) / 100.0;
+        // (address, volume before, volume we left it at)
+        let mut saved = Vec::new();
+        for address in volume_addresses(device) {
+            let Some(before) = get(device, &address) else {
+                continue;
+            };
+            set(device, &address, before * factor);
+            let lowered = get(device, &address).unwrap_or(before * factor);
+            saved.push((address, before, lowered));
+        }
+        if saved.is_empty() {
+            return None;
+        }
+        Some(Box::new(move || {
+            for (address, before, lowered) in saved {
+                match get(device, &address) {
+                    Some(now) if (now - lowered).abs() > MOVED => {
+                        log::debug!("volume: changed during recording, leaving it at {now:.2}");
+                    }
+                    _ => set(device, &address, before),
+                }
+            }
+        }))
+    }
+}
+
 /// Reads the current system output mute state, mirroring `set_mute`'s backends.
 ///
 /// Returns `Some(true)`/`Some(false)` when the state could be determined, or
@@ -367,8 +503,10 @@ struct MuteState {
 }
 
 enum MuteRequest {
-    /// Mute, remembering the prior state (no-op if our mute is active).
-    Apply,
+    /// Lower the volume to this percentage of what it is, or mute for 0 (or
+    /// when the volume can't be lowered), remembering the prior state. No-op
+    /// while ours is active.
+    Apply(u8),
     /// Undo our mute, if active, back to the remembered state. The sender,
     /// if any, is signalled once that is done (or there was nothing to undo).
     Restore(Option<mpsc::Sender<()>>),
@@ -387,26 +525,54 @@ struct MuteWorker {
 
 impl MuteWorker {
     fn spawn() -> Self {
-        Self::spawn_with(get_mute, set_mute)
+        Self::spawn_with_volume(get_mute, set_mute, lower_volume)
     }
 
+    #[cfg(test)]
     fn spawn_with(
         get: impl Fn() -> Option<bool> + Send + 'static,
         set: impl Fn(bool) + Send + 'static,
+    ) -> Self {
+        Self::spawn_with_volume(get, set, |_| None)
+    }
+
+    fn spawn_with_volume(
+        get: impl Fn() -> Option<bool> + Send + 'static,
+        set: impl Fn(bool) + Send + 'static,
+        lower: impl Fn(u8) -> Option<VolumeUndo> + Send + 'static,
     ) -> Self {
         let (requests, inbox) = mpsc::channel::<MuteRequest>();
         std::thread::Builder::new()
             .name("mute-worker".into())
             .spawn(move || {
                 let mut state = MuteState::default();
+                // Set while our lowered volume is in effect.
+                let mut undo_volume: Option<VolumeUndo> = None;
                 // Blocks until a request arrives; ends when every sender is gone.
                 for request in inbox {
                     let started = Instant::now();
                     match request {
+                        MuteRequest::Apply(percent)
+                            if percent > 0 && !state.did_mute && undo_volume.is_none() =>
+                        {
+                            if let Some(undo) = lower(percent) {
+                                undo_volume = Some(undo);
+                                debug!(
+                                    "Output volume lowered to {percent}% in {:?}",
+                                    started.elapsed()
+                                );
+                            } else {
+                                // No volume control: mute instead.
+                                state.prev_muted = get();
+                                set(true);
+                                state.did_mute = true;
+                                debug!("Mute applied (no volume control for {percent}%)");
+                            }
+                        }
                         // Already muted this session: don't re-snapshot, or a
                         // duplicate/late apply would record our own forced
                         // mute as the prior state and strand audio muted.
-                        MuteRequest::Apply if !state.did_mute => {
+                        MuteRequest::Apply(_) if !state.did_mute && undo_volume.is_none() => {
                             state.prev_muted = get();
                             set(true);
                             state.did_mute = true;
@@ -417,6 +583,10 @@ impl MuteWorker {
                             );
                         }
                         MuteRequest::Restore(done) => {
+                            if let Some(undo) = undo_volume.take() {
+                                undo();
+                                debug!("Output volume restored in {:?}", started.elapsed());
+                            }
                             if state.did_mute {
                                 restore_mute(state.prev_muted, &set);
                                 state.did_mute = false;
@@ -430,7 +600,7 @@ impl MuteWorker {
                                 let _ = done.send(());
                             }
                         }
-                        MuteRequest::Apply => {}
+                        MuteRequest::Apply(_) => {}
                     }
                 }
             })
@@ -438,8 +608,8 @@ impl MuteWorker {
         Self { requests }
     }
 
-    fn apply(&self) {
-        let _ = self.requests.send(MuteRequest::Apply);
+    fn apply(&self, percent: u8) {
+        let _ = self.requests.send(MuteRequest::Apply(percent.min(100)));
     }
 
     fn restore(&self) {
@@ -969,7 +1139,7 @@ impl AudioRecordingManager {
         // Queued while the stream is open; if it closes before the worker
         // gets to it, the close's Restore is queued behind and undoes it.
         if *self.is_open.lock().unwrap() {
-            self.mute.apply();
+            self.mute.apply(settings.recording_volume_percent);
         }
     }
 
@@ -1547,9 +1717,9 @@ mod tests {
         );
 
         let started = Instant::now();
-        worker.apply();
+        worker.apply(0);
         worker.restore();
-        worker.apply();
+        worker.apply(0);
         worker.restore();
         assert!(started.elapsed() < Duration::from_millis(50));
 
@@ -1572,7 +1742,7 @@ mod tests {
                 },
             )
         };
-        worker.apply();
+        worker.apply(0);
         let done = worker.restore_and_notify();
         done.recv_timeout(Duration::from_secs(2)).unwrap();
         // The unmute has run by the time the stop cue is allowed to play.
@@ -1583,13 +1753,58 @@ mod tests {
         assert!(idle.recv_timeout(Duration::from_secs(2)).is_ok());
     }
 
+    /// A percentage lowers the volume and undoes exactly that on restore,
+    /// without touching mute; without a volume control it mutes instead.
+    #[test]
+    fn a_percentage_lowers_the_volume_or_falls_back_to_mute() {
+        let log = Arc::new(Mutex::new(Vec::<String>::new()));
+        let worker = {
+            let (set_log, lower_log) = (log.clone(), log.clone());
+            MuteWorker::spawn_with_volume(
+                || Some(false),
+                move |m| set_log.lock().unwrap().push(format!("mute {m}")),
+                move |percent| {
+                    lower_log.lock().unwrap().push(format!("lower {percent}"));
+                    let undo_log = lower_log.clone();
+                    Some(Box::new(move || undo_log.lock().unwrap().push("undo".into()))
+                        as VolumeUndo)
+                },
+            )
+        };
+        worker.apply(30);
+        worker.apply(30);
+        worker
+            .restore_and_notify()
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        worker.apply(0);
+        worker
+            .restore_and_notify()
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        assert_eq!(
+            *log.lock().unwrap(),
+            ["lower 30", "undo", "mute true", "mute false"]
+        );
+
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let set_log = calls.clone();
+        let worker = MuteWorker::spawn_with(|| Some(false), move |m| set_log.lock().unwrap().push(m));
+        worker.apply(30);
+        worker
+            .restore_and_notify()
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        assert_eq!(*calls.lock().unwrap(), vec![true, false]);
+    }
+
     #[test]
     fn mute_worker_keeps_a_prior_mute() {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let log = calls.clone();
         let worker = MuteWorker::spawn_with(|| Some(true), move |m| log.lock().unwrap().push(m));
-        worker.apply();
-        worker.apply();
+        worker.apply(0);
+        worker.apply(0);
         worker.restore();
         worker.restore();
         std::thread::sleep(Duration::from_millis(200));

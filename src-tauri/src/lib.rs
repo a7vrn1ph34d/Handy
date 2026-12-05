@@ -418,16 +418,20 @@ fn initialize_core_logic(app_handle: &AppHandle) {
                     tray::rebuild_tray_menu(&app);
                 });
             }
-            "mute_while_recording" => {
-                let enabled = !settings::get_settings(app).mute_while_recording;
-                if let Err(e) = shortcut::change_mute_while_recording_setting(app.clone(), enabled)
-                {
-                    log::error!("Failed to change mute while recording via tray: {}", e);
+            // "off" leaves the volume alone; a number is the percentage to
+            // turn it down to while recording, 0 muting.
+            id if id.starts_with("recording_volume:") => {
+                let level = id.strip_prefix("recording_volume:").unwrap();
+                let percent = level.parse::<u8>().ok();
+                if let Some(percent) = percent {
+                    let _ = shortcut::change_recording_volume_setting(app.clone(), percent);
                 }
-                log::info!("Mute while recording set to {} via tray.", enabled);
+                let _ =
+                    shortcut::change_mute_while_recording_setting(app.clone(), percent.is_some());
+                log::info!("Volume while recording set to {} via tray.", level);
                 let _ = app.emit(
                     "settings-changed",
-                    serde_json::json!({ "setting": "mute_while_recording", "value": enabled }),
+                    serde_json::json!({ "setting": "mute_while_recording", "value": level }),
                 );
                 tray::rebuild_tray_menu(app);
             }
@@ -803,6 +807,7 @@ pub fn run(cli_args: CliArgs) {
             shortcut::suspend_all_bindings,
             shortcut::resume_all_bindings,
             shortcut::change_mute_while_recording_setting,
+            shortcut::change_recording_volume_setting,
             shortcut::change_append_trailing_space_setting,
             shortcut::change_lazy_stream_close_setting,
             shortcut::change_vad_enabled_setting,

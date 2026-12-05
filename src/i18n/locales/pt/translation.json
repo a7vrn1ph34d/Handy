@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Microfone",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Silenciar Durante Gravação"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Geral",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Silenciar Durante Gravação",
         "description": "Silenciar áudio do sistema durante a gravação"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Adicionar Espaço Final",

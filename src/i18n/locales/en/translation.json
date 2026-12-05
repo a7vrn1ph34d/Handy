@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Microphone",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Mute While Recording"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "General",
@@ -852,8 +854,13 @@
         "description": "Enable AI-powered text refinement after transcription"
       },
       "muteWhileRecording": {
-        "label": "Mute While Recording",
-        "description": "Mute system audio during recording"
+        "label": "Lower Volume While Recording",
+        "description": "Turn system audio down during a recording, to the level set below (0% mutes)"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Append Trailing Space",

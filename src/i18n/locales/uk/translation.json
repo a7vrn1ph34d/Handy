@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Мікрофон",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Вимкнути звук під час запису"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Загальні",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Вимкнути звук під час запису",
         "description": "Вимикати системний звук під час запису"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Додавати пробіл в кінці",

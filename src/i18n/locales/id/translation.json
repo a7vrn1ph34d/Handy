@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Mikrofon",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Bisukan Saat Merekam"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Umum",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Bisukan Saat Merekam",
         "description": "Bisukan audio sistem selama perekaman"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Tambahkan Spasi di Akhir",

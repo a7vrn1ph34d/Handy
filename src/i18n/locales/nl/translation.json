@@ -14,7 +14,9 @@
     "online": "Online",
     "microphone": "Microfoon",
     "defaultMicrophone": "System Default",
-    "muteWhileRecording": "Dempen tijdens opname"
+    "recordingVolume": "While Recording",
+    "volumeUnchanged": "Don't Change",
+    "volumeMuted": "Mute"
   },
   "sidebar": {
     "general": "Algemeen",
@@ -854,6 +856,11 @@
       "muteWhileRecording": {
         "label": "Dempen tijdens opname",
         "description": "Systeemgeluid dempen tijdens het opnemen"
+      },
+      "recordingVolume": {
+        "title": "Volume While Recording",
+        "description": "Volume during a recording, as a share of the volume before it. 0% mutes. Lowering is macOS only; elsewhere it mutes.",
+        "muted": "Mute"
       },
       "appendTrailingSpace": {
         "label": "Spatie achteraan toevoegen",
