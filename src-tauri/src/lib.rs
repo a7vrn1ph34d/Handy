@@ -21,6 +21,7 @@ mod memory;
 mod notices;
 mod online_stt;
 mod overlay;
+mod paste_diag;
 mod paste_tx;
 pub mod portable;
 #[cfg(target_os = "linux")]
@@ -885,8 +886,10 @@ pub fn run(cli_args: CliArgs) {
         .plugin(
             LogBuilder::new()
                 .level(log::LevelFilter::Trace) // Set to most verbose level globally
-                .max_file_size(500_000)
-                .rotation_strategy(RotationStrategy::KeepOne)
+                // Fork: keep days, not an hour, of debug logs (5 MB × 10 files),
+                // so an occasional problem can still be looked up afterwards.
+                .max_file_size(5_000_000)
+                .rotation_strategy(RotationStrategy::KeepSome(10))
                 .clear_targets()
                 .targets([
                     // Console output respects RUST_LOG environment variable. In
@@ -914,6 +917,13 @@ pub fn run(cli_args: CliArgs) {
                         }
                     })
                     .filter(|metadata| {
+                        // Fork: enigo logs every key and mouse query at debug
+                        // level, which crowded everything else out of the file.
+                        if metadata.target().starts_with("enigo")
+                            && metadata.level() > log::Level::Info
+                        {
+                            return false;
+                        }
                         let file_level = FILE_LOG_LEVEL.load(Ordering::Relaxed);
                         metadata.level() <= level_filter_from_u8(file_level)
                     }),

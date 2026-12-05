@@ -106,6 +106,17 @@ fn paste_via_clipboard(
         None
     };
 
+    // Fork: what the clipboard held, for matching a wrong paste later.
+    let count_before = crate::paste_diag::change_count();
+    info!(
+        "[paste-check] clipboard before: {}",
+        match (&saved_text, &saved_image) {
+            (Some(t), _) => crate::paste_diag::fingerprint(t),
+            (None, Some(_)) => "an image".to_string(),
+            (None, None) => "empty".to_string(),
+        }
+    );
+
     // Write text to clipboard first
     if let Err(e) = write_text_to_clipboard(app_handle, text) {
         #[cfg(target_os = "linux")]
@@ -115,7 +126,9 @@ fn paste_via_clipboard(
         return Err(e);
     }
 
+    let count_written = crate::paste_diag::change_count();
     std::thread::sleep(Duration::from_millis(paste_delay_ms));
+    let chord_at = std::time::Instant::now();
 
     // Capture key injection errors so the original clipboard is restored before
     // propagating them to the caller.
@@ -144,6 +157,20 @@ fn paste_via_clipboard(
     })();
 
     finish_clipboard_paste(paste_result, paste_delay_after_ms, || {
+        // Fork: if the target reads the clipboard after this point, it gets
+        // the old content. A change count that moved since our write means
+        // another app wrote to the clipboard in between.
+        let count_restore = crate::paste_diag::change_count();
+        info!(
+            "[paste-check] restoring the old clipboard {} ms after the paste keys; changeCount before {:?}, after our write {:?}, now {:?}",
+            chord_at.elapsed().as_millis(),
+            count_before,
+            count_written,
+            count_restore
+        );
+        if count_restore != count_written {
+            log::warn!("[paste-check] another app changed the clipboard during the paste");
+        }
         // Restore original clipboard content even when key injection failed.
         // Text takes priority so this path stays identical to the previous behavior;
         // an image is only restored when the clipboard held no text at all, which is
@@ -937,6 +964,13 @@ fn paste_as_configured(
     info!(
         "Using paste method: {:?}, delay before: {}ms, delay after: {}ms",
         paste_method, paste_delay_ms, paste_delay_after_ms
+    );
+    // Fork: which app the text goes to and which text, without the text.
+    info!(
+        "[paste-check] into {} | transcript {} | reliable_paste {}",
+        crate::paste_diag::frontmost_app(),
+        crate::paste_diag::fingerprint(&text),
+        settings.reliable_paste
     );
 
     // Perform the paste operation

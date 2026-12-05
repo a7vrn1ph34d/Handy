@@ -1,6 +1,6 @@
 [package]
 name = "handy"
-version = "0.10.2-online.9"
+version = "0.10.2-online.10"
 description = "Handy"
 authors = ["cjpais"]
 edition = "2021"

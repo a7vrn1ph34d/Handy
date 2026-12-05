@@ -15,6 +15,7 @@
 - With a Bluetooth headset, the start sound and the recording indicator now wait until the headset's sound output is ready too, so the first start sound after a pause is no longer lost. / 使用蓝牙耳机时，开始提示音和录音提示会等耳机的播放也准备好再出现，闲置一段时间后第一次录音的开始提示音不再丢失。
 - Correct transcriptions in History (pencil button); Handy learns the misheard words and suggests them under Settings → Advanced → Vocabulary & Corrections, as replacement rules or custom words. / 可在历史里改正识别结果（铅笔按钮），Handy 会找出识别错的词，在“设置 → 高级 → 词表与纠错”里建议加为替换规则或自定义词。
 - Optional automatic review (Settings → Advanced → Vocabulary & Corrections, off by default): after you dictate, an LLM (default Groq `qwen/qwen3.8-27b`) reads the recent dictations together and marks likely misheard words in History; accept or dismiss each. History also has a "Check for misrecognitions" button for older entries. Accepted fixes count as corrections. Sends the text of recent dictations to the chosen provider. / 可选的自动检查（设置 → 高级 → 词表与纠错，默认关闭）：每次说完后，由大模型（默认 Groq `qwen/qwen3.8-27b`）把最近几段话放在一起读，在历史里标出疑似识别错的词，逐条「采用」或「忽略」；历史页的「检查识别错误」按钮可检查以前的记录。采用的修改算作改正。会把最近几段话的文字发给所选服务商。
+- Each paste logs which app it went to and fingerprints (length and a short hash, never the text) of the transcript and of the previous clipboard, so an occasional wrong paste can be traced; logs now keep 10 files of 5 MB. / 每次粘贴会在日志里记下粘贴到哪个程序，以及识别结果和原剪贴板内容的指纹（长度和短哈希，不记文字本身），便于追查偶尔贴错的情况；日志改为保留 10 个 5 MB 的文件。
 - Update checks are off: this build would otherwise be replaced by the official release. / 已关闭自动更新，否则会被官方版本覆盖。
 
 ## Install / 安装
