@@ -79,6 +79,13 @@ pub static FILE_LOG_LEVEL: AtomicU8 = AtomicU8::new(log::LevelFilter::Debug as u
 /// and whenever debug mode is toggled (see `shortcut::change_debug_mode_setting`).
 pub static WEBVIEW_LOG_STREAMING: AtomicBool = AtomicBool::new(false);
 
+/// Fork: the modules whose lines go to paste.log.
+fn is_paste_log_target(target: &str) -> bool {
+    ["handy_app_lib::clipboard", "handy_app_lib::paste_tx"]
+        .iter()
+        .any(|prefix| target.starts_with(prefix))
+}
+
 fn level_filter_from_u8(value: u8) -> log::LevelFilter {
     match value {
         0 => log::LevelFilter::Off,
@@ -886,10 +893,11 @@ pub fn run(cli_args: CliArgs) {
         .plugin(
             LogBuilder::new()
                 .level(log::LevelFilter::Trace) // Set to most verbose level globally
-                // Fork: keep days, not an hour, of debug logs (5 MB × 10 files),
-                // so an occasional problem can still be looked up afterwards.
+                // Fork: about a month of debug logs at ~12 KB per dictation
+                // (5 MB × 20 files), so an occasional problem can still be looked
+                // up afterwards. paste.log below keeps paste records far longer.
                 .max_file_size(5_000_000)
-                .rotation_strategy(RotationStrategy::KeepSome(10))
+                .rotation_strategy(RotationStrategy::KeepSome(20))
                 .clear_targets()
                 .targets([
                     // Console output respects RUST_LOG environment variable. In
@@ -926,6 +934,22 @@ pub fn run(cli_args: CliArgs) {
                         }
                         let file_level = FILE_LOG_LEVEL.load(Ordering::Relaxed);
                         metadata.level() <= level_filter_from_u8(file_level)
+                    }),
+                    // Fork: paste records only (a few hundred bytes per paste), at
+                    // any log level, so a wrong paste months ago can be traced.
+                    Target::new(if let Some(data_dir) = portable::data_dir() {
+                        TargetKind::Folder {
+                            path: data_dir.join("logs"),
+                            file_name: Some("paste".into()),
+                        }
+                    } else {
+                        TargetKind::LogDir {
+                            file_name: Some("paste".into()),
+                        }
+                    })
+                    .filter(|metadata| {
+                        metadata.level() <= log::Level::Info
+                            && is_paste_log_target(metadata.target())
                     }),
                     // Stream logs to the webview (via the `log://log` event) so the
                     // debug panel's live log viewer can show them in real time. Only
