@@ -38,6 +38,13 @@ pub struct CliArgs {
     #[arg(short = 'f', long, value_name = "WAV")]
     pub transcribe_file: Option<PathBuf>,
 
+    /// Fork: transcribe every WAV listed in this file (one path per line) with
+    /// a single model load, printing one JSON line per file:
+    /// `{"file", "audio_secs", "ms", "text"}` or `{"file", "error"}`. For
+    /// re-running recorded dictations through another model.
+    #[arg(long, value_name = "TXT")]
+    pub transcribe_list: Option<PathBuf>,
+
     /// Model id to load for --transcribe-file (default: the selected model).
     #[arg(long)]
     pub model: Option<String>,

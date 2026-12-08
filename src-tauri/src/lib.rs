@@ -170,6 +170,9 @@ fn show_main_window(app: &AppHandle) {
 #[cfg(target_os = "macos")]
 fn apply_startup_activation_policy(app: &mut tauri::App, headless_mode: bool) {
     if headless_mode {
+        // Fork: no Dock icon for one-shot command-line runs; a batch of them
+        // otherwise flashes Handy icons in the Dock.
+        app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
         return;
     }
 
@@ -560,6 +563,68 @@ mod headless_guard_tests {
     }
 }
 
+/// Fork: `--transcribe-list`. One model load for many files; a file that can't
+/// be read or transcribed gets an error line and the rest go on.
+fn transcribe_list(app: &AppHandle, args: &CliArgs, list: &std::path::Path) -> i32 {
+    use std::io::Write;
+    let paths = match std::fs::read_to_string(list) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read {}: {}", list.display(), e);
+            return 2;
+        }
+    };
+    let model_id = args
+        .model
+        .clone()
+        .unwrap_or_else(|| get_settings(app).selected_model);
+    if model_id.is_empty() {
+        eprintln!("error: no model selected (pass --model or pick one in the app)");
+        return 2;
+    }
+    let tm = app.state::<Arc<TranscriptionManager>>();
+    let mut stdout = std::io::stdout();
+    for path in paths.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let result = (|| -> Result<serde_json::Value, String> {
+            let spec = hound::WavReader::open(path)
+                .map_err(|e| format!("cannot open: {e}"))?
+                .spec();
+            if spec.sample_rate != 16_000
+                || spec.channels != 1
+                || spec.bits_per_sample != 16
+                || spec.sample_format != hound::SampleFormat::Int
+            {
+                return Err("expected 16 kHz mono 16-bit PCM WAV".into());
+            }
+            let samples = crate::audio_toolkit::read_wav_samples(path)
+                .map_err(|e| format!("cannot read: {e}"))?;
+            if !tm.is_model_loaded() {
+                tm.load_model_with_device(&model_id, args.device_index)
+                    .map_err(|e| format!("load_model('{model_id}') failed: {e}"))?;
+            }
+            let audio_secs = samples.len() as f64 / 16_000.0;
+            let started = std::time::Instant::now();
+            let text = tm
+                .transcribe(samples)
+                .map_err(|e| format!("transcribe failed: {e}"))?;
+            Ok(serde_json::json!({
+                "file": path,
+                "audio_secs": audio_secs,
+                "ms": started.elapsed().as_millis() as u64,
+                "text": text,
+            }))
+        })();
+        let line = result.unwrap_or_else(|e| serde_json::json!({ "file": path, "error": e }));
+        if writeln!(stdout, "{line}")
+            .and_then(|_| stdout.flush())
+            .is_err()
+        {
+            return 1; // Reader went away.
+        }
+    }
+    0
+}
+
 /// Headless one-shot transcription for the `--transcribe-file` / `--list-devices`
 /// path. Drives the same `TranscriptionManager::transcribe` the app uses; no
 /// mic, no VAD, no download. Returns a process exit code (0 ok, 1 runtime
@@ -630,6 +695,10 @@ fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
         if args.transcribe_file.is_none() {
             return 0;
         }
+    }
+
+    if let Some(list) = &args.transcribe_list {
+        return transcribe_list(app, args, list);
     }
 
     let Some(wav) = args.transcribe_file.clone() else {
@@ -956,8 +1025,10 @@ pub fn run(cli_args: CliArgs) {
 
     // The headless path must run as its own instance (see the single-instance
     // note below), not forward to an already-running app.
-    let headless_mode =
-        cli_args.transcribe_file.is_some() || cli_args.list_devices || cli_args.list_models;
+    let headless_mode = cli_args.transcribe_file.is_some()
+        || cli_args.transcribe_list.is_some()
+        || cli_args.list_devices
+        || cli_args.list_models;
 
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
@@ -997,7 +1068,13 @@ pub fn run(cli_args: CliArgs) {
                             file_name: Some("handy".into()),
                         }
                     })
-                    .filter(|metadata| {
+                    .filter(move |metadata| {
+                        // Fork: command-line runs (--transcribe-list over a
+                        // thousand files) would rotate the running app's log
+                        // away; they report on stdout/stderr instead.
+                        if headless_mode {
+                            return false;
+                        }
                         // Fork: enigo logs every key and mouse query at debug
                         // level, which crowded everything else out of the file.
                         if metadata.target().starts_with("enigo")
@@ -1020,8 +1097,9 @@ pub fn run(cli_args: CliArgs) {
                             file_name: Some("paste".into()),
                         }
                     })
-                    .filter(|metadata| {
-                        metadata.level() <= log::Level::Info
+                    .filter(move |metadata| {
+                        !headless_mode
+                            && metadata.level() <= log::Level::Info
                             && is_paste_log_target(metadata.target())
                     }),
                     // Stream logs to the webview (via the `log://log` event) so the
