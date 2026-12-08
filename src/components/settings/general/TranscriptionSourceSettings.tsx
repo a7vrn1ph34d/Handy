@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { SettingContainer } from "../../ui/SettingContainer";
 import { Dropdown, type DropdownOption } from "../../ui/Dropdown";
+import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { ApiKeyField } from "../PostProcessingSettingsApi/ApiKeyField";
 import { BaseUrlField } from "../PostProcessingSettingsApi/BaseUrlField";
 import { useSettings } from "../../../hooks/useSettings";
@@ -24,6 +25,7 @@ const DEFAULT_ONLINE_STT: Required<OnlineSttSettings> = {
   provider_id: "groq",
   model: DEFAULT_MODELS.groq,
   timeout_secs: 60,
+  punctuate: true,
 };
 
 /** Model names suggested per provider; any other name can be typed. */
@@ -168,6 +170,16 @@ export const TranscriptionSourceSettings: React.FC = () => {
               />
             )}
           </SettingContainer>
+
+          <ToggleSwitch
+            checked={online.punctuate ?? true}
+            onChange={(enabled) => patchOnline({ punctuate: enabled })}
+            isUpdating={isUpdating("online_stt")}
+            label={t("settings.transcriptionSource.punctuate")}
+            description={t("settings.transcriptionSource.punctuateDescription")}
+            descriptionMode="tooltip"
+            grouped={true}
+          />
 
           <SettingContainer
             title={t("settings.transcriptionSource.apiKey")}

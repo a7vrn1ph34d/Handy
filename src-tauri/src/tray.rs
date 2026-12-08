@@ -71,6 +71,11 @@ struct MenuInputs {
     online: Option<String>,
     /// `(id, name)` of downloaded models, sorted by name.
     downloaded_models: Vec<(String, String)>,
+    /// Fork: online models to offer, `(provider id, model, label)`: each
+    /// provider with an API key and its usual models, plus the current one.
+    online_models: Vec<(String, String, String)>,
+    /// The online `(provider id, model)` in settings, used or not.
+    online_current: (String, String),
     locale: String,
     update_checks_enabled: bool,
     /// The language submenu, when the selected model has languages to pick.
@@ -460,6 +465,36 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             .then_some(settings.recording_volume_percent.min(100)),
     });
 
+    let online_current = (
+        settings.online_stt.provider_id.clone(),
+        settings.online_stt.model.clone(),
+    );
+    let mut online_models = Vec::new();
+    for id in settings::ONLINE_STT_PROVIDER_IDS {
+        let Some(provider) = settings.post_process_providers.iter().find(|p| p.id == *id) else {
+            continue;
+        };
+        let has_key = settings
+            .post_process_api_keys
+            .get(*id)
+            .is_some_and(|k| !k.trim().is_empty());
+        let is_current = online_current.0 == *id;
+        if !has_key && !is_current {
+            continue;
+        }
+        let mut models: Vec<String> = settings::online_stt_model_suggestions(id)
+            .iter()
+            .map(|m| m.to_string())
+            .collect();
+        if is_current && !models.contains(&online_current.1) {
+            models.push(online_current.1.clone());
+        }
+        for model in models {
+            let label = format!("{} · {model}", provider.label);
+            online_models.push((id.to_string(), model, label));
+        }
+    }
+
     TrayDesired {
         icon_path: get_icon_path(theme, icon_state, badge),
         menu: MenuInputs {
@@ -471,6 +506,8 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             selected_model: settings.selected_model,
             online,
             downloaded_models,
+            online_models,
+            online_current,
             locale: settings.app_language,
             update_checks_enabled: settings.update_checks_enabled,
             language,
@@ -871,15 +908,32 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
             Submenu::with_id(app, "model_submenu", &submenu_label, !inputs.models_locked)?;
         // Online first, then the local models; picking a local model switches
         // back to local transcription.
-        let online_item = CheckMenuItem::with_id(
-            app,
-            "transcription_source:online",
-            online_label.as_deref().unwrap_or(&strings.online),
-            true,
-            inputs.online.is_some(),
-            None::<&str>,
-        )?;
-        model_submenu.append(&online_item)?;
+        // Fork: one entry per online model, so provider and model can be
+        // picked here; without any, the single "Online" entry as before.
+        if inputs.online_models.is_empty() {
+            let online_item = CheckMenuItem::with_id(
+                app,
+                "transcription_source:online",
+                online_label.as_deref().unwrap_or(&strings.online),
+                true,
+                inputs.online.is_some(),
+                None::<&str>,
+            )?;
+            model_submenu.append(&online_item)?;
+        } else {
+            for (provider, model, label) in &inputs.online_models {
+                let is_active = inputs.online.is_some()
+                    && inputs.online_current == (provider.clone(), model.clone());
+                model_submenu.append(&CheckMenuItem::with_id(
+                    app,
+                    format!("online_model:{provider}:{model}"),
+                    format!("{} · {label}", strings.online),
+                    true,
+                    is_active,
+                    None::<&str>,
+                )?)?;
+            }
+        }
         model_submenu.append(&separator()?)?;
         for (id, name) in &inputs.downloaded_models {
             let is_active = inputs.online.is_none() && *id == inputs.selected_model;
@@ -1168,6 +1222,8 @@ mod tests {
             selected_model: "small".to_string(),
             online: None,
             downloaded_models: vec![("small".to_string(), "Small".to_string())],
+            online_models: Vec::new(),
+            online_current: ("groq".to_string(), "whisper-large-v3-turbo".to_string()),
             locale: "en".to_string(),
             update_checks_enabled: true,
             language: None,

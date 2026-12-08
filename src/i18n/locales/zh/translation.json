@@ -346,6 +346,8 @@
       "baseUrlDescription": "OpenAI 兼容的接口地址，会自动补上 /audio/transcriptions。与后处理的“自定义”服务商共用。",
       "model": "模型",
       "modelDescription": "服务商使用的语音转文字模型名称。",
+      "punctuate": "自动补标点",
+      "punctuateDescription": "中文结果没有标点时，用自动检查里设置的大模型（默认 Groq）补上标点。只加标点，改了别的字就保留原文。",
       "apiKey": "API Key",
       "apiKeyDescription": "{{provider}} 的 API Key，与 {{provider}} 后处理共用同一个。",
       "apiKeyPlaceholder": "输入 API Key",

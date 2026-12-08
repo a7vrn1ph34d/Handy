@@ -1551,7 +1551,12 @@ model: string;
 /**
  * Whole-request timeout. Upload included, so keep it generous.
  */
-timeout_secs: number }
+timeout_secs: number; 
+/**
+ * Fork: add punctuation with an LLM when a Chinese transcript comes back
+ * without it ([`crate::punctuate`]).
+ */
+punctuate: boolean }
 export type OverlayPosition = "top" | "bottom"
 /**
  * Which recording overlay to display. `Minimal` and `Live` share one base

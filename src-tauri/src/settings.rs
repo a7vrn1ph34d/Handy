@@ -175,6 +175,9 @@ pub struct OnlineSttSettings {
     pub model: String,
     /// Whole-request timeout. Upload included, so keep it generous.
     pub timeout_secs: u64,
+    /// Fork: add punctuation with an LLM when a Chinese transcript comes back
+    /// without it ([`crate::punctuate`]).
+    pub punctuate: bool,
 }
 
 impl Default for OnlineSttSettings {
@@ -183,6 +186,7 @@ impl Default for OnlineSttSettings {
             provider_id: "groq".to_string(),
             model: default_online_stt_model("groq"),
             timeout_secs: 60,
+            punctuate: true,
         }
     }
 }
@@ -211,6 +215,16 @@ impl Default for AutoReviewSettings {
 }
 
 /// The model a provider's transcription endpoint is most likely to accept.
+/// Fork: models offered per provider in the tray; mirrors MODEL_SUGGESTIONS
+/// in TranscriptionSourceSettings.tsx. Any other name can be set in settings.
+pub fn online_stt_model_suggestions(provider_id: &str) -> &'static [&'static str] {
+    match provider_id {
+        "groq" => &["whisper-large-v3-turbo", "whisper-large-v3"],
+        "openai" => &["gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"],
+        _ => &[],
+    }
+}
+
 pub fn default_online_stt_model(provider_id: &str) -> String {
     match provider_id {
         "groq" => "whisper-large-v3-turbo",

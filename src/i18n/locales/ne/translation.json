@@ -346,6 +346,8 @@
       "baseUrlDescription": "OpenAI-compatible base URL; /audio/transcriptions is appended. Shared with the Custom post-processing provider.",
       "model": "Model",
       "modelDescription": "Speech-to-text model name the provider expects.",
+      "punctuate": "Add Missing Punctuation",
+      "punctuateDescription": "When a Chinese result comes back without punctuation, the LLM set under automatic review (default Groq) adds it. Only punctuation is added; if anything else changed, the original text is kept.",
       "apiKey": "API Key",
       "apiKeyDescription": "Your {{provider}} API key. The same key is used for {{provider}} post-processing.",
       "apiKeyPlaceholder": "Enter API key",

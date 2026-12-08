@@ -27,6 +27,7 @@ mod paste_tx;
 pub mod portable;
 #[cfg(target_os = "linux")]
 mod primary_selection;
+mod punctuate;
 mod review;
 mod secure_input;
 mod settings;
@@ -355,6 +356,34 @@ fn initialize_core_logic(app_handle: &AppHandle) {
                 ) {
                     log::error!("Failed to switch to online transcription via tray: {}", e);
                 }
+            }
+            // Fork: an online provider and model from the tray.
+            id if id.starts_with("online_model:") => {
+                let Some((provider, model)) = id
+                    .strip_prefix("online_model:")
+                    .and_then(|rest| rest.split_once(':'))
+                else {
+                    return;
+                };
+                let mut online = settings::get_settings(app).online_stt;
+                online.provider_id = provider.to_string();
+                online.model = model.to_string();
+                if let Err(e) = shortcut::change_online_stt_setting(app.clone(), online) {
+                    log::error!("Failed to pick online model via tray: {}", e);
+                    return;
+                }
+                if let Err(e) = shortcut::change_transcription_source_setting(
+                    app.clone(),
+                    settings::TranscriptionSource::Online,
+                ) {
+                    log::error!("Failed to switch to online transcription via tray: {}", e);
+                }
+                log::info!("Online model set to {} {} via tray.", provider, model);
+                let _ = app.emit(
+                    "settings-changed",
+                    serde_json::json!({ "setting": "online_stt", "value": model }),
+                );
+                tray::rebuild_tray_menu(app);
             }
             id if id.starts_with("model_select:") => {
                 let model_id = id.strip_prefix("model_select:").unwrap().to_string();
