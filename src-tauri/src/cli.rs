@@ -45,6 +45,11 @@ pub struct CliArgs {
     #[arg(long, value_name = "TXT")]
     pub transcribe_list: Option<PathBuf>,
 
+    /// Fork: custom words for --transcribe-file / --transcribe-list instead of
+    /// the saved ones, comma-separated; "" for none. Not saved.
+    #[arg(long, value_name = "WORDS")]
+    pub custom_words: Option<String>,
+
     /// Model id to load for --transcribe-file (default: the selected model).
     #[arg(long)]
     pub model: Option<String>,

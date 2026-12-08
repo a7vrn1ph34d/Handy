@@ -632,6 +632,16 @@ fn transcribe_list(app: &AppHandle, args: &CliArgs, list: &std::path::Path) -> i
 fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
     use std::time::Instant;
 
+    if let Some(words) = &args.custom_words {
+        let words = words
+            .split(',')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .map(String::from)
+            .collect();
+        let _ = settings::CUSTOM_WORDS_OVERRIDE.set(words);
+    }
+
     // --list-devices: print registered compute devices (with indices) and exit.
     // Useful on multi-GPU machines to discover the index for --device-index.
     if args.list_devices {

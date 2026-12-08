@@ -1220,20 +1220,40 @@ impl TranscriptionManager {
         active_model: &str,
     ) -> Result<Transcript, EngineError> {
         self.touch_activity();
-        self.engine
-            .transcribe_since(mark, pcm, run_options.clone())
-            .inspect_err(|e| {
-                if !matches!(e, EngineError::Cancelled) {
-                    self.forget_model_if_engine_dropped(active_model, &e.to_string());
-                }
-            })
-            .map(|mut transcript| {
-                if echoes_vocabulary(&transcript.text, &run_options.vocabulary) {
-                    info!("The model returned the custom words, not speech; dropping them");
-                    transcript.text.clear();
-                }
-                transcript
-            })
+        let run = |pcm: Vec<f32>, options: RunOptions| {
+            self.engine
+                .transcribe_since(mark, pcm, options)
+                .inspect_err(|e| {
+                    if !matches!(e, EngineError::Cancelled) {
+                        self.forget_model_if_engine_dropped(active_model, &e.to_string());
+                    }
+                })
+        };
+        if run_options.vocabulary.is_empty() {
+            return run(pcm, run_options.clone());
+        }
+        // Fork: with the custom words the model sometimes reads the list back,
+        // all of it (short or quiet clips; upstream then dropped the text, so
+        // the dictation came out empty) or a run of it inside real speech.
+        // Either way, run this piece again without them. Measured on 1257
+        // recorded dictations with 32 custom words, 2026-12-08: 5 came out
+        // empty, 2 had a run of the list in them.
+        let transcript = run(pcm.clone(), run_options.clone())?;
+        if echoes_vocabulary(&transcript.text, &run_options.vocabulary)
+            || repeats_list_run(&transcript.text, &run_options.vocabulary)
+        {
+            info!("The model read back the custom words; transcribing again without them");
+            let plain = RunOptions {
+                vocabulary: Vec::new(),
+                ..run_options.clone()
+            };
+            let mut again = run(pcm, plain)?;
+            if echoes_vocabulary(&again.text, &run_options.vocabulary) {
+                again.text.clear();
+            }
+            return Ok(again);
+        }
+        Ok(transcript)
     }
 }
 
@@ -1657,6 +1677,25 @@ fn echoes_vocabulary(text: &str, vocabulary: &[String]) -> bool {
     // A sentence that uses a few custom words is speech. Three or more of
     // them in list order, with next to nothing else, is the list.
     found >= 3 && covered * 4 >= said.len() * 3
+}
+
+/// Fork: three custom words back to back in the order of the list, e.g.
+/// "Groq Claude Gemini" or "伊藤斐波那契布朗运动", which is the list read back
+/// rather than something said. Spacing and list punctuation are ignored.
+fn repeats_list_run(text: &str, vocabulary: &[String]) -> bool {
+    let norm = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !c.is_whitespace() && !",，、.。-".contains(*c))
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let text = norm(text);
+    let terms: Vec<String> = vocabulary
+        .iter()
+        .map(|t| norm(t))
+        .filter(|t| !t.is_empty())
+        .collect();
+    terms.windows(3).any(|run| text.contains(&run.concat()))
 }
 
 struct TranscribeCppRunPlan {
@@ -2500,6 +2539,38 @@ mod tests {
             assert!(!echoes_vocabulary(speech, &words), "{speech}");
         }
         assert!(!echoes_vocabulary("Handy Qwen VRAM", &[]));
+    }
+
+    #[test]
+    fn a_run_of_the_list_inside_speech_is_found() {
+        let words = [
+            "会话",
+            "Lidarr",
+            "Groq",
+            "Claude",
+            "Gemini",
+            "伊藤",
+            "斐波那契",
+            "布朗运动",
+        ]
+        .map(String::from);
+        // Real Qwen3-ASR outputs with these words, 2026-12-08.
+        assert!(repeats_list_run(
+            "然后这个 Groq Claude Gemini 什么东西？",
+            &words
+        ));
+        assert!(repeats_list_run(
+            "伊藤斐波那契布朗运动，就是像之前说的呀。",
+            &words
+        ));
+        // Using two of them, or three out of order, is speech.
+        assert!(!repeats_list_run(
+            "我写代码用 Claude，查资料用 Gemini。",
+            &words
+        ));
+        assert!(!repeats_list_run("Gemini, Claude and Groq", &words));
+        assert!(!repeats_list_run("把 Lidarr 升级了", &words));
+        assert!(!repeats_list_run("anything", &[]));
     }
 }
 

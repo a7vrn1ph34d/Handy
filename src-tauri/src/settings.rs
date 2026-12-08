@@ -1304,8 +1304,19 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
         store.set("settings", serde_json::to_value(&settings).unwrap());
     }
 
+    // Fork: `--custom-words` for command-line runs; applied after every write
+    // above, so it is never saved.
+    if let Some(words) = CUSTOM_WORDS_OVERRIDE.get() {
+        settings.custom_words = words.clone();
+    }
+
     settings
 }
+
+/// Fork: custom words a command-line run uses instead of the saved ones
+/// (`--custom-words`), to compare word lists on recorded dictations without
+/// touching the user's settings.
+pub static CUSTOM_WORDS_OVERRIDE: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
 
 /// Rebuilds settings from a store value that failed to deserialize as a whole.
 /// Every stored field that is individually valid is kept; only broken values
