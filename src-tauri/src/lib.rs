@@ -1348,7 +1348,10 @@ pub fn run(cli_args: CliArgs) {
         tauri::RunEvent::Exit => {
             if let Some(audio) = app.try_state::<Arc<AudioRecordingManager>>() {
                 let restored = audio.remove_mute();
-                if restored.recv_timeout(std::time::Duration::from_secs(1)).is_err() {
+                if restored
+                    .recv_timeout(std::time::Duration::from_secs(1))
+                    .is_err()
+                {
                     log::warn!("Output volume/mute not confirmed restored before exit");
                 }
             }

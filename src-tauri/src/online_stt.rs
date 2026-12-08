@@ -376,11 +376,14 @@ pub async fn transcribe(settings: &AppSettings, pcm: &[f32]) -> Result<Transcrip
         endpoint.label,
         raw.chars().count()
     );
+    let raw_text = raw.clone();
     let mut text = finish_external_text(raw, settings, language.as_deref());
     // Fork: Whisper sometimes drops all punctuation; see punctuate.rs.
+    let mut punctuated = false;
     if settings.online_stt.punctuate && crate::punctuate::needs_punctuation(&text) {
-        if let Some(punctuated) = crate::punctuate::punctuate(settings, &text).await {
-            text = punctuated;
+        if let Some(fixed) = crate::punctuate::punctuate(settings, &text).await {
+            text = fixed;
+            punctuated = true;
         }
     }
     let text = fullwidth_cjk_punctuation(&text);
@@ -394,6 +397,8 @@ pub async fn transcribe(settings: &AppSettings, pcm: &[f32]) -> Result<Transcrip
             },
             language,
         }),
+        raw_text: Some(raw_text),
+        punctuated,
     })
 }
 

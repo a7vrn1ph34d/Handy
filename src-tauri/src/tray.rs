@@ -642,7 +642,9 @@ fn microphone_submenu(
         format!(
             "{} ({})",
             strings.microphone,
-            menu.selected.as_deref().unwrap_or(&strings.default_microphone)
+            menu.selected
+                .as_deref()
+                .unwrap_or(&strings.default_microphone)
         ),
         true,
     )?;
@@ -955,7 +957,9 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
             .as_ref()
             .map(|microphone| microphone_submenu(app, &strings, microphone))
             .transpose()?;
-        let separators = (0..5).map(|_| separator()).collect::<tauri::Result<Vec<_>>>()?;
+        let separators = (0..5)
+            .map(|_| separator())
+            .collect::<tauri::Result<Vec<_>>>()?;
         let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
             &version_i,
             &separators[0],

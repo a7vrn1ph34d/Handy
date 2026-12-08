@@ -46,6 +46,8 @@ impl TranscriptionManager {
             return Ok(Some(Transcription {
                 text: String::new(),
                 language: None,
+                raw_text: None,
+                punctuated: false,
             }));
         }
 
@@ -133,6 +135,8 @@ impl TranscriptionManager {
         Ok(Some(Transcription {
             text: paragraphs.join("\n\n"),
             language: Some(language),
+            raw_text: None,
+            punctuated: false,
         }))
     }
 }

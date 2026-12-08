@@ -1766,8 +1766,10 @@ mod tests {
                 move |percent| {
                     lower_log.lock().unwrap().push(format!("lower {percent}"));
                     let undo_log = lower_log.clone();
-                    Some(Box::new(move || undo_log.lock().unwrap().push("undo".into()))
-                        as VolumeUndo)
+                    Some(
+                        Box::new(move || undo_log.lock().unwrap().push("undo".into()))
+                            as VolumeUndo,
+                    )
                 },
             )
         };
@@ -1789,7 +1791,8 @@ mod tests {
 
         let calls = Arc::new(Mutex::new(Vec::new()));
         let set_log = calls.clone();
-        let worker = MuteWorker::spawn_with(|| Some(false), move |m| set_log.lock().unwrap().push(m));
+        let worker =
+            MuteWorker::spawn_with(|| Some(false), move |m| set_log.lock().unwrap().push(m));
         worker.apply(30);
         worker
             .restore_and_notify()

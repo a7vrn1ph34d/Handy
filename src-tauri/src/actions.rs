@@ -3,7 +3,7 @@ use crate::apple_intelligence;
 use crate::audio_feedback::{play_feedback_sound_blocking, SoundType};
 use crate::audio_toolkit::VadPolicy;
 use crate::managers::audio::{recording_notice_code, AudioRecordingManager};
-use crate::managers::history::HistoryManager;
+use crate::managers::history::{DictationMeta, HistoryManager};
 use crate::managers::model::ModelManager;
 use crate::managers::transcription::policy::{live_decode, LiveDecode, ModelTraits};
 use crate::managers::transcription::StreamWorkKind;
@@ -453,6 +453,61 @@ async fn post_process_transcription(
     }
 }
 
+/// Fork: what a dictation ran with, kept beside its history entry
+/// (`dictation_meta`) so later tuning has real data to compare against.
+/// `entry_id` is filled in once the entry is saved.
+fn dictation_meta(
+    settings: &AppSettings,
+    online: bool,
+    sample_count: usize,
+    stt: Duration,
+    raw_text: Option<String>,
+    punctuated: bool,
+    post_process: bool,
+    error: Option<String>,
+) -> DictationMeta {
+    let (engine, provider, model) = if online {
+        (
+            "online",
+            Some(settings.online_stt.provider_id.clone()),
+            settings.online_stt.model.clone(),
+        )
+    } else {
+        ("local", None, settings.selected_model.clone())
+    };
+    let microphone = settings.selected_microphone.clone().or_else(|| {
+        crate::input_devices::list()
+            .default_name
+            .map(|name| format!("default: {name}"))
+    });
+    let context = serde_json::json!({
+        "selected_language": settings.selected_language,
+        "spoken_languages": settings.spoken_languages,
+        "custom_words": settings.custom_words,
+        "replacement_rules": settings.replacement_rules.len(),
+        "vad_enabled": settings.vad_enabled,
+        "translate_to_english": settings.translate_to_english,
+        "punctuate": settings.online_stt.punctuate,
+        "post_process": post_process,
+        "mute_while_recording": settings.mute_while_recording,
+        "recording_volume_percent": settings.recording_volume_percent,
+    });
+    DictationMeta {
+        entry_id: 0,
+        engine: engine.to_string(),
+        provider,
+        model,
+        // 16 kHz mono.
+        audio_ms: (sample_count / 16) as i64,
+        stt_ms: stt.as_millis() as i64,
+        raw_text,
+        punctuated,
+        microphone,
+        context: Some(context.to_string()),
+        error,
+    }
+}
+
 pub(crate) struct ProcessedTranscription {
     pub final_text: String,
     pub post_processed_text: Option<String>,
@@ -816,7 +871,8 @@ impl ShortcutAction for TranscribeAction {
                     // as an error, so it never starts a batch run.
                     let transcription_time = Instant::now();
                     let settings_now = get_settings(&ah);
-                    let transcription_result = if crate::online_stt::is_enabled(&settings_now) {
+                    let online = crate::online_stt::is_enabled(&settings_now);
+                    let transcription_result = if online {
                         // A live worker only exists if the source changed
                         // mid-recording; its result is not used.
                         tm.cancel_stream();
@@ -835,6 +891,7 @@ impl ShortcutAction for TranscribeAction {
                     } else {
                         tm.transcribe_recording(samples)
                     };
+                    let stt_elapsed = transcription_time.elapsed();
 
                     // Await WAV save and verify
                     let wav_saved = match wav_handle.await {
@@ -871,6 +928,8 @@ impl ShortcutAction for TranscribeAction {
                         Ok(Transcription {
                             text: transcription,
                             language,
+                            raw_text,
+                            punctuated,
                         }) => {
                             // Fork: the user's replacement rules, before the
                             // text is saved, post-processed and pasted.
@@ -911,8 +970,9 @@ impl ShortcutAction for TranscribeAction {
                             }
 
                             // Save to history if WAV was saved
+                            let mut entry_id = None;
                             if wav_saved {
-                                if let Err(err) = hm.save_entry(
+                                match hm.save_entry(
                                     file_name,
                                     transcription,
                                     post_process,
@@ -920,7 +980,26 @@ impl ShortcutAction for TranscribeAction {
                                     processed.post_process_prompt.clone(),
                                     language,
                                 ) {
-                                    error!("Failed to save history entry: {}", err);
+                                    Ok(entry) => entry_id = Some(entry.id),
+                                    Err(err) => error!("Failed to save history entry: {}", err),
+                                }
+                            }
+                            if let Some(id) = entry_id {
+                                let meta = DictationMeta {
+                                    entry_id: id,
+                                    ..dictation_meta(
+                                        &settings_now,
+                                        online,
+                                        sample_count,
+                                        stt_elapsed,
+                                        raw_text,
+                                        punctuated,
+                                        post_process,
+                                        None,
+                                    )
+                                };
+                                if let Err(err) = hm.save_dictation_meta(&meta) {
+                                    error!("Failed to save dictation record: {}", err);
                                 }
                             }
 
@@ -945,6 +1024,7 @@ impl ShortcutAction for TranscribeAction {
                                 let paste_time = Instant::now();
                                 let post_process_failed = processed.post_process_failed;
                                 let rm_for_paste = Arc::clone(&rm);
+                                let hm_for_paste = Arc::clone(&hm);
                                 // Taken before the paste thread exists, and so
                                 // before the next session can start.
                                 let session = RECORDING_SESSION.load(Ordering::SeqCst);
@@ -966,46 +1046,68 @@ impl ShortcutAction for TranscribeAction {
                                         // UI while this paste ran.
                                         let owns_ui =
                                             || RECORDING_SESSION.load(Ordering::SeqCst) == session;
-                                        let (outcome, notice) =
-                                            match utils::paste(final_text, ah_clone.clone()) {
+                                        // Fork: for the dictation record.
+                                        let target_app = crate::paste_diag::frontmost_app();
+                                        let pasted = utils::paste(final_text, ah_clone.clone());
+                                        if let Some(id) = entry_id {
+                                            let paste_outcome = match &pasted {
                                                 Ok(utils::PasteOutcome::Pasted) => {
-                                                    debug!(
-                                                        "Text pasted successfully in {:?}",
-                                                        paste_time.elapsed()
-                                                    );
-                                                    // Leave a newer session's notice alone.
-                                                    if owns_ui() {
-                                                        notices::clear(
-                                                            &ah_clone,
-                                                            NoticeSource::Dictation,
-                                                        );
-                                                    }
-                                                    let notice = post_process_failed.then(|| {
-                                                        Notice::new(
-                                                            NoticeCode::PostProcessFailed,
-                                                            NoticeSource::Dictation,
-                                                        )
-                                                    });
-                                                    (TranscriptionOutcome::Typed, notice)
+                                                    "pasted".to_string()
                                                 }
-                                                Ok(utils::PasteOutcome::Blocked) => (
+                                                Ok(utils::PasteOutcome::Blocked) => {
+                                                    "blocked".to_string()
+                                                }
+                                                Err(e) => format!("error: {e}"),
+                                            };
+                                            if let Err(err) = hm_for_paste.record_paste(
+                                                id,
+                                                paste_time.elapsed().as_millis() as i64,
+                                                stop_time.elapsed().as_millis() as i64,
+                                                &target_app,
+                                                &paste_outcome,
+                                            ) {
+                                                error!("Failed to record the paste: {}", err);
+                                            }
+                                        }
+                                        let (outcome, notice) = match pasted {
+                                            Ok(utils::PasteOutcome::Pasted) => {
+                                                debug!(
+                                                    "Text pasted successfully in {:?}",
+                                                    paste_time.elapsed()
+                                                );
+                                                // Leave a newer session's notice alone.
+                                                if owns_ui() {
+                                                    notices::clear(
+                                                        &ah_clone,
+                                                        NoticeSource::Dictation,
+                                                    );
+                                                }
+                                                let notice = post_process_failed.then(|| {
+                                                    Notice::new(
+                                                        NoticeCode::PostProcessFailed,
+                                                        NoticeSource::Dictation,
+                                                    )
+                                                });
+                                                (TranscriptionOutcome::Typed, notice)
+                                            }
+                                            Ok(utils::PasteOutcome::Blocked) => (
+                                                TranscriptionOutcome::Failed,
+                                                Some(Notice::new(
+                                                    NoticeCode::PasteBlockedElevated,
+                                                    NoticeSource::Dictation,
+                                                )),
+                                            ),
+                                            Err(e) => {
+                                                error!("Failed to paste transcription: {}", e);
+                                                (
                                                     TranscriptionOutcome::Failed,
                                                     Some(Notice::new(
-                                                        NoticeCode::PasteBlockedElevated,
+                                                        NoticeCode::PasteFailed,
                                                         NoticeSource::Dictation,
                                                     )),
-                                                ),
-                                                Err(e) => {
-                                                    error!("Failed to paste transcription: {}", e);
-                                                    (
-                                                        TranscriptionOutcome::Failed,
-                                                        Some(Notice::new(
-                                                            NoticeCode::PasteFailed,
-                                                            NoticeSource::Dictation,
-                                                        )),
-                                                    )
-                                                }
-                                            };
+                                                )
+                                            }
+                                        };
                                         match (owns_ui(), notice) {
                                             (true, Some(notice)) => {
                                                 notices::raise(&ah_clone, notice)
@@ -1063,7 +1165,7 @@ impl ShortcutAction for TranscribeAction {
                             );
                             // Save entry with empty text so user can retry
                             if wav_saved {
-                                if let Err(save_err) = hm.save_entry(
+                                match hm.save_entry(
                                     file_name,
                                     String::new(),
                                     post_process,
@@ -1071,7 +1173,27 @@ impl ShortcutAction for TranscribeAction {
                                     None,
                                     None,
                                 ) {
-                                    error!("Failed to save failed history entry: {}", save_err);
+                                    Ok(entry) => {
+                                        let meta = DictationMeta {
+                                            entry_id: entry.id,
+                                            ..dictation_meta(
+                                                &settings_now,
+                                                online,
+                                                sample_count,
+                                                stt_elapsed,
+                                                None,
+                                                false,
+                                                post_process,
+                                                Some(err.to_string()),
+                                            )
+                                        };
+                                        if let Err(e) = hm.save_dictation_meta(&meta) {
+                                            error!("Failed to save dictation record: {}", e);
+                                        }
+                                    }
+                                    Err(save_err) => {
+                                        error!("Failed to save failed history entry: {}", save_err)
+                                    }
                                 }
                             }
                             set_tray_state(&ah, TrayIconState::Idle);

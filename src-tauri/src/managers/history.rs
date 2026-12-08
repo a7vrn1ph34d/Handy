@@ -69,6 +69,33 @@ pub enum HistoryUpdatePayload {
     Toggled { id: i64 },
 }
 
+/// Fork: how one dictation was made, stored in `dictation_meta` next to its
+/// history entry, so models, settings and slow steps can be compared later
+/// from real use. Times are milliseconds.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DictationMeta {
+    pub entry_id: i64,
+    /// `local` or `online`.
+    pub engine: String,
+    /// The online provider id; `None` for local.
+    pub provider: Option<String>,
+    /// The local model id or the online model name.
+    pub model: String,
+    pub audio_ms: i64,
+    /// From the end of the recording to the engine's text, Handy's own text
+    /// clean-up included (and the punctuation fix, when it ran).
+    pub stt_ms: i64,
+    /// The engine's own text, before Handy cleaned it up, when known.
+    pub raw_text: Option<String>,
+    /// An LLM added punctuation (crate::punctuate).
+    pub punctuated: bool,
+    pub microphone: Option<String>,
+    /// JSON: the settings that shape the result (language, custom words, ...).
+    pub context: Option<String>,
+    /// Why the transcription failed, for failed ones.
+    pub error: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct HistoryEntry {
     pub id: i64,
@@ -218,6 +245,29 @@ impl HistoryManager {
         )?;
         conn.execute(
             "CREATE TABLE IF NOT EXISTS reviewed_entries (entry_id INTEGER PRIMARY KEY)",
+            [],
+        )?;
+        // Fork: how each dictation was made, for comparing models and finding
+        // slow steps later (see DictationMeta). Not a migration either.
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS dictation_meta (
+                entry_id INTEGER PRIMARY KEY,
+                app_version TEXT NOT NULL,
+                engine TEXT NOT NULL,
+                provider TEXT,
+                model TEXT NOT NULL,
+                audio_ms INTEGER NOT NULL,
+                stt_ms INTEGER NOT NULL,
+                raw_text TEXT,
+                punctuated INTEGER NOT NULL DEFAULT 0,
+                microphone TEXT,
+                context TEXT,
+                error TEXT,
+                paste_ms INTEGER,
+                total_ms INTEGER,
+                target_app TEXT,
+                paste_outcome TEXT
+            )",
             [],
         )?;
 
@@ -631,6 +681,53 @@ impl HistoryManager {
     }
 
     /// Fork: notes that the review has read these entries.
+    /// Fork: record how a dictation was made, right after its entry is saved.
+    pub fn save_dictation_meta(&self, meta: &DictationMeta) -> Result<()> {
+        let conn = self.get_connection()?;
+        Self::save_dictation_meta_with_conn(&conn, meta)
+    }
+
+    fn save_dictation_meta_with_conn(conn: &Connection, meta: &DictationMeta) -> Result<()> {
+        conn.execute(
+            "INSERT OR REPLACE INTO dictation_meta (entry_id, app_version, engine, provider,
+                model, audio_ms, stt_ms, raw_text, punctuated, microphone, context, error)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                meta.entry_id,
+                env!("CARGO_PKG_VERSION"),
+                meta.engine,
+                meta.provider,
+                meta.model,
+                meta.audio_ms,
+                meta.stt_ms,
+                meta.raw_text,
+                meta.punctuated,
+                meta.microphone,
+                meta.context,
+                meta.error,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Fork: add the paste to a dictation's record once it is done.
+    pub fn record_paste(
+        &self,
+        entry_id: i64,
+        paste_ms: i64,
+        total_ms: i64,
+        target_app: &str,
+        outcome: &str,
+    ) -> Result<()> {
+        let conn = self.get_connection()?;
+        conn.execute(
+            "UPDATE dictation_meta SET paste_ms = ?2, total_ms = ?3, target_app = ?4,
+                paste_outcome = ?5 WHERE entry_id = ?1",
+            params![entry_id, paste_ms, total_ms, target_app, outcome],
+        )?;
+        Ok(())
+    }
+
     pub fn mark_reviewed(&self, ids: &[i64]) -> Result<()> {
         let conn = self.get_connection()?;
         for id in ids {
@@ -731,6 +828,10 @@ impl HistoryManager {
         )?;
         conn.execute(
             "DELETE FROM reviewed_entries WHERE entry_id NOT IN (SELECT id FROM transcription_history)",
+            [],
+        )?;
+        conn.execute(
+            "DELETE FROM dictation_meta WHERE entry_id NOT IN (SELECT id FROM transcription_history)",
             [],
         )?;
         Ok(())
@@ -1055,6 +1156,11 @@ impl HistoryManager {
             "DELETE FROM transcription_history WHERE id = ?1",
             params![id],
         )?;
+        // Fork: its dictation record holds the model's raw text too.
+        conn.execute(
+            "DELETE FROM dictation_meta WHERE entry_id = ?1",
+            params![id],
+        )?;
 
         debug!("Deleted history entry with id: {}", id);
 
@@ -1167,6 +1273,41 @@ mod tests {
         );
         // A missing file counts as 0 bytes and never forces a deletion.
         assert_eq!(newest_within_size(&[0, 0, 5], 5), 3);
+    }
+
+    #[test]
+    fn dictation_meta_is_saved_updated_and_pruned() {
+        let mut conn = Connection::open_in_memory().expect("open in-memory db");
+        HistoryManager::apply_migrations(&mut conn).expect("migrate");
+        insert_entry(&conn, 100, "你好", None);
+        let meta = DictationMeta {
+            entry_id: 1,
+            engine: "online".into(),
+            provider: Some("groq".into()),
+            model: "whisper-large-v3-turbo".into(),
+            audio_ms: 3520,
+            stt_ms: 230,
+            raw_text: Some("你好".into()),
+            punctuated: true,
+            ..Default::default()
+        };
+        HistoryManager::save_dictation_meta_with_conn(&conn, &meta).unwrap();
+        conn.execute(
+            "UPDATE dictation_meta SET paste_ms = 103, target_app = 'x' WHERE entry_id = 1",
+            [],
+        )
+        .unwrap();
+        let (model, punctuated, paste): (String, bool, i64) = conn
+            .query_row(
+                "SELECT model, punctuated, paste_ms FROM dictation_meta WHERE entry_id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (model.as_str(), punctuated, paste),
+            ("whisper-large-v3-turbo", true, 103)
+        );
     }
 
     #[test]

@@ -1012,6 +1012,8 @@ impl TranscriptionManager {
             return Ok(Transcription {
                 text: String::new(),
                 language: None,
+                raw_text: None,
+                punctuated: false,
             });
         }
 
@@ -1023,6 +1025,7 @@ impl TranscriptionManager {
         let language = outcome
             .setup
             .spoken_language(outcome.model_detected_language.as_deref());
+        let raw_text = outcome.text.clone();
         let final_result = finish_text(outcome, &settings);
 
         let translation_note = if settings.translate_to_english {
@@ -1055,6 +1058,8 @@ impl TranscriptionManager {
         Ok(Transcription {
             text: final_result,
             language: Some(language),
+            raw_text: Some(raw_text),
+            punctuated: false,
         })
     }
 
@@ -1246,6 +1251,11 @@ pub struct Transcription {
     /// The language it ran in and how that was chosen; `None` when there was
     /// no audio to run.
     pub language: Option<LanguageDecision>,
+    /// Fork: the engine's own text before Handy cleaned it up, kept for the
+    /// dictation record (`DictationMeta`); `None` where it isn't tracked.
+    pub raw_text: Option<String>,
+    /// Fork: an LLM added punctuation (online only, crate::punctuate).
+    pub punctuated: bool,
 }
 
 /// What one transcription decoded (live or in batch), with how its runs were

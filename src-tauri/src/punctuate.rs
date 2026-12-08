@@ -53,7 +53,11 @@ pub fn needs_punctuation(text: &str) -> bool {
 /// The same words and characters in the same order; punctuation and spacing
 /// may differ.
 fn same_words(a: &str, b: &str) -> bool {
-    let words = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let words = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+    };
     words(a) == words(b)
 }
 
@@ -88,7 +92,10 @@ pub async fn punctuate(settings: &AppSettings, text: &str) -> Option<String> {
         Ok(Ok(Some(answer))) => answer.trim().to_string(),
         Ok(Ok(None)) => return None,
         Ok(Err(err)) => {
-            info!("punctuate: request failed after {:?}: {err}", started.elapsed());
+            info!(
+                "punctuate: request failed after {:?}: {err}",
+                started.elapsed()
+            );
             return None;
         }
         Err(_) => {
@@ -126,8 +133,12 @@ mod tests {
         assert!(!needs_punctuation("然后怎么没有这个 嗯 标点了？"));
         assert!(!needs_punctuation("你自己搞呗。不用我来搞了吧。"));
         assert!(!needs_punctuation("好的"));
-        assert!(!needs_punctuation("This sentence has no punctuation at all here"));
-        assert!(!needs_punctuation("これは日本語の文章です句読点がありません"));
+        assert!(!needs_punctuation(
+            "This sentence has no punctuation at all here"
+        ));
+        assert!(!needs_punctuation(
+            "これは日本語の文章です句読点がありません"
+        ));
     }
 
     #[test]

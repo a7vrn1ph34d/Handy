@@ -64,9 +64,8 @@ fn collect(devices: impl Iterator<Item = (String, bool)>) -> InputDevices {
 pub fn watch(app: &tauri::AppHandle) {
     use objc2_core_audio::{
         kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices,
-        kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
-        kAudioObjectSystemObject, AudioObjectAddPropertyListener, AudioObjectID,
-        AudioObjectPropertyAddress,
+        kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+        AudioObjectAddPropertyListener, AudioObjectID, AudioObjectPropertyAddress,
     };
     use std::ffi::c_void;
     use std::ptr::NonNull;
