@@ -23,6 +23,8 @@
 - Each dictation now also keeps a record next to its History entry, for later tuning: engine, provider and model, the model's own text before Handy's clean-up, whether punctuation was added, recording length, recognition time, paste time and total time from key release to paste, microphone, the app it was pasted into, and the settings in use (languages, custom words, etc.). Stored only in the local history database and deleted with the entry. / 每次听写另存一条记录，挂在对应的历史条目旁，供以后调优参考：引擎、服务商和模型、模型原始输出（Handy 整理前）、是否补过标点、录音时长、识别耗时、粘贴耗时、从松开按键到上屏的总时间、麦克风、粘贴到哪个程序，以及当时的设置（语言、自定义词等）。只存在本机的历史数据库里，删除历史条目时一并删除。
 - Custom words with the local Qwen3-ASR models: the model sometimes read the word list back instead of the speech, which left a short dictation empty or put a run of the words into the text. Handy now transcribes that piece again without the words. / 本地 Qwen3-ASR 模型使用自定义词时，偶尔会把词表本身当成识别结果（短句变成空白，或句中多出一串词表里的词）；现在遇到这种情况会去掉词表重新识别这一段。
 - Numbers next to Latin letters are written as digits (the local Qwen3-ASR models write them in Chinese): 一点七B → 1.7B, N一百 → N100, 二十四GB → 24GB. Ordinary Chinese numbers (一下, 三点半, 两个) stay as they are. / 紧挨英文字母的数字改写成阿拉伯数字（本地 Qwen3-ASR 模型会写成中文）：一点七B → 1.7B、N一百 → N100、二十四GB → 24GB；「一下」「三点半」「两个」等普通说法不变。
+- Letters spelled out one by one are joined (Qwen3-ASR 1.7B writes them apart): H D M I → HDMI, 24 G B → 24GB, M 5 → M5. Only capital letters; English words and lowercase formulas are left alone. / 逐个念的字母合并成一个词（本地 1.7B 会分开写）：H D M I → HDMI、24 G B → 24GB、M 5 → M5；只处理大写字母，英文单词和小写公式不动。
+- Simplified output no longer turns 着 into 著 (用着, 看着) or 幺 into 么. / 输出简体时不再把「着」改成「著」（用着、看着），也不再把「幺」改成「么」。
 - Update checks are off: this build would otherwise be replaced by the official release. / 已关闭自动更新，否则会被官方版本覆盖。
 
 ## Install / 安装

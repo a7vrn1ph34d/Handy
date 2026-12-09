@@ -160,11 +160,30 @@ pub fn convert_chinese_script(
     variety: ChineseVariety,
     script: ChineseScript,
 ) -> String {
-    match converter(variety, script) {
-        Some(converter) => converter.convert(text),
-        None => text.to_string(),
+    let Some(converter) = converter(variety, script) else {
+        return text.to_string();
+    };
+    if script != ChineseScript::Simplified {
+        return converter.convert(text);
     }
+    // Fork: the Taiwan-to-Simplified tables first rewrite 着 to the Taiwan
+    // form 著 and 幺 to 么, and nothing turns them back, so simplified input
+    // came out as 用著, 看著 (found 2026-12-09). Both are already simplified;
+    // keep them and convert the text between them.
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(SIMPLIFIED_KEEP) {
+        out.push_str(&converter.convert(&rest[..at]));
+        let kept = rest[at..].chars().next().unwrap_or_default();
+        out.push(kept);
+        rest = &rest[at + kept.len_utf8()..];
+    }
+    out.push_str(&converter.convert(rest));
+    out
 }
+
+/// Simplified characters the Taiwan-to-Simplified conversion wrongly rewrites.
+const SIMPLIFIED_KEEP: [char; 2] = ['着', '幺'];
 
 #[cfg(test)]
 mod tests {
@@ -211,6 +230,26 @@ mod tests {
         }
         // The katakana middle dot alone doesn't make text Japanese.
         assert!(chinese_variety_for_text("马克・吐温", &unknown).is_some());
+    }
+
+    #[test]
+    fn simplified_zhe_and_yao_are_kept() {
+        let simplified = |t: &str| {
+            convert_chinese_script(t, ChineseVariety::Mandarin, ChineseScript::Simplified)
+        };
+        assert_eq!(
+            simplified("Ubuntu 24.04 用着最顺手"),
+            "Ubuntu 24.04 用着最顺手"
+        );
+        assert_eq!(simplified("看着他睡着了，着急"), "看着他睡着了，着急");
+        assert_eq!(simplified("幺蛾子"), "幺蛾子");
+        assert_eq!(simplified("著名，显著"), "著名，显著");
+        // Traditional text around them is still converted.
+        assert_eq!(
+            simplified("軟體用着還行"),
+            simplified("軟體") + "用着" + &simplified("還行")
+        );
+        assert_eq!(simplified("還行"), "还行");
     }
 
     #[test]

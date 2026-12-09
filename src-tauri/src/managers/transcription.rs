@@ -1782,6 +1782,8 @@ fn post_process_transcription_text(
         };
         // Fork: "一点七B" -> "1.7B" (see numbers.rs).
         let raw = crate::numbers::digits_next_to_latin(&raw);
+        // Fork: "H D M I 2" -> "HDMI 2", "24 G B" -> "24GB" (see spelled_letters.rs).
+        let raw = crate::spelled_letters::join_spelled_letters(&raw);
 
         let corrected = if !settings.custom_words.is_empty() && !custom_words_already_prompted {
             apply_custom_words(
