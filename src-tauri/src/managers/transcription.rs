@@ -1780,6 +1780,8 @@ fn post_process_transcription_text(
             Some(variety) => convert_chinese_script(&raw, variety, settings.chinese_script),
             None => raw,
         };
+        // Fork: "一点七B" -> "1.7B" (see numbers.rs).
+        let raw = crate::numbers::digits_next_to_latin(&raw);
 
         let corrected = if !settings.custom_words.is_empty() && !custom_words_already_prompted {
             apply_custom_words(

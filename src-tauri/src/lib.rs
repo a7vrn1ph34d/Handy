@@ -20,6 +20,7 @@ mod llm_client;
 mod managers;
 mod memory;
 mod notices;
+mod numbers;
 mod online_stt;
 mod overlay;
 mod paste_diag;
