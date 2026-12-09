@@ -25,13 +25,23 @@
 - Numbers next to Latin letters are written as digits (the local Qwen3-ASR models write them in Chinese): 一点七B → 1.7B, N一百 → N100, 二十四GB → 24GB. Ordinary Chinese numbers (一下, 三点半, 两个) stay as they are. / 紧挨英文字母的数字改写成阿拉伯数字（本地 Qwen3-ASR 模型会写成中文）：一点七B → 1.7B、N一百 → N100、二十四GB → 24GB；「一下」「三点半」「两个」等普通说法不变。
 - Letters spelled out one by one are joined (Qwen3-ASR 1.7B writes them apart): H D M I → HDMI, 24 G B → 24GB, M 5 → M5. Only capital letters; English words and lowercase formulas are left alone. / 逐个念的字母合并成一个词（本地 1.7B 会分开写）：H D M I → HDMI、24 G B → 24GB、M 5 → M5；只处理大写字母，英文单词和小写公式不动。
 - Simplified output no longer turns 着 into 著 (用着, 看着) or 幺 into 么. / 输出简体时不再把「着」改成「著」（用着、看着），也不再把「幺」改成「么」。
+- Linux packages (`.deb` and AppImage, x86_64 and arm64), built the same way as the official ones. / 新增 Linux 安装包（`.deb` 和 AppImage，x86_64 与 arm64），构建方式与官方版相同。
 - Update checks are off: this build would otherwise be replaced by the official release. / 已关闭自动更新，否则会被官方版本覆盖。
 
 ## Install / 安装
+
+### macOS
 
 1. Download the DMG for your Mac: `aarch64` for Apple silicon (M1 and later), `x64` for Intel. / 按芯片下载：Apple 芯片（M1 及之后）选 `aarch64`，Intel 选 `x64`。
 2. Drag Handy into Applications. It replaces an installed official Handy and keeps its settings and history. / 把 Handy 拖进“应用程序”。会替换已安装的官方 Handy，原有设置和历史保留。
 3. The app is not notarized by Apple. On first launch macOS blocks it: open System Settings → Privacy & Security and click "Open Anyway". / 本应用未经 Apple 公证，首次打开会被拦下：到“系统设置 → 隐私与安全性”点“仍要打开”。
 4. Grant Microphone and Accessibility when asked. If you used the official Handy, first remove its old entry under Accessibility, then allow again. / 按提示授权麦克风和辅助功能。用过官方 Handy 的，先在“辅助功能”里删掉旧条目，再重新允许。
+
+### Linux
+
+- Debian / Ubuntu: `sudo apt install ./Handy_<version>_amd64.deb` (`arm64` on ARM). / 用 apt 安装对应架构的 `.deb`。
+- Other distributions: download the AppImage, `chmod +x` it and run it. / 其他发行版：下载 AppImage，加执行权限后直接运行。
+- Wayland needs `wtype` or `dotool` for typing, and global shortcuts are set in the desktop environment (bind them to `handy --toggle-transcription`). See the official README's Linux notes. / Wayland 下需要装 `wtype` 或 `dotool` 才能输入文字，全局快捷键要在桌面环境里设置（绑定到 `handy --toggle-transcription`）。详见官方 README 的 Linux 说明。
+- The Linux packages are not signed. The menu-bar and volume features above are tested on macOS only. / Linux 包没有签名；上面菜单栏、音量相关的改动只在 macOS 上测试过。
 
 Online transcription sends your recordings to the provider you choose. / 在线转写会把录音发送给所选的服务商。

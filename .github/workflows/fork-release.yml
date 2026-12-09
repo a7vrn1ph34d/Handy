@@ -1,9 +1,16 @@
-name: "Fork release (macOS)"
+name: "Fork release (macOS + Linux)"
 
 # Fork-only workflow (not upstream). Builds the macOS app and DMG on GitHub's
 # runners, signs them with the fork's self-signed code-signing certificate
 # (there is no Apple Developer account, so no notarization), and attaches the
 # DMGs to a GitHub release named after the version in tauri.conf.json.
+#
+# Linux packages come from upstream's reusable build.yml (dependencies,
+# Vulkan SDK, linuxdeploy, and its audit + smoke test of every package), so
+# upstream's Linux fixes arrive with each rebase. Same platforms as upstream:
+# .deb on Ubuntu 22.04 (older glibc), AppImage on 24.04, both for arm64. RPM
+# is left out; the AppImage runs on Fedora too. Linux packages are unsigned
+# and carry no updater artifacts (the updater key is upstream's).
 #
 # Kept separate from upstream's release.yml/build.yml so rebasing onto
 # upstream never conflicts here. Those expect a Developer ID certificate,
@@ -45,6 +52,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.release.outputs.build }}
+      release-id: ${{ steps.release-id.outputs.id }}
     steps:
       - uses: actions/checkout@v5
 
@@ -79,6 +87,15 @@ jobs:
           FLAGS=(--prerelease --target "$GITHUB_SHA" --title "$TAG" --notes-file .github/fork-release-notes.md)
           if [ "$DRAFT" = "true" ]; then FLAGS+=(--draft); fi
           gh release create "$TAG" "${FLAGS[@]}"
+
+      # tauri-action (inside build.yml) uploads by numeric release id.
+      - name: Look up the release id
+        id: release-id
+        if: steps.release.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: echo "id=$(gh release view "v$VERSION" --json databaseId -q .databaseId)" >> "$GITHUB_OUTPUT"
 
   build-macos:
     needs: create-release
@@ -148,3 +165,32 @@ jobs:
           VERSION: ${{ needs.create-release.outputs.version }}
         run: |
           gh release upload "v$VERSION" src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg --clobber
+
+  build-linux:
+    needs: create-release
+    if: needs.create-release.outputs.build == 'true'
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-22.04
+            args: "--bundles deb"
+            target: x86_64-unknown-linux-gnu
+          - platform: ubuntu-24.04
+            args: "--bundles appimage"
+            target: x86_64-unknown-linux-gnu
+          - platform: ubuntu-24.04-arm
+            args: "--bundles appimage,deb"
+            target: aarch64-unknown-linux-gnu
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: ${{ matrix.platform }}
+      target: ${{ matrix.target }}
+      # No updater artifacts: they need upstream's private key.
+      build-args: ${{ matrix.args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      sign-binaries: false
+      release-id: ${{ needs.create-release.outputs.release-id }}
+      # Releases build clean, as upstream's do.
+      no-cache: true
